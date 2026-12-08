@@ -3260,6 +3260,23 @@ pub(crate) fn forbidden_data(
 /// trace id, so a withheld tool is indistinguishable from an absent one.
 /// INVALID_PARAMS matches how clients treat an unknown tool name: refresh the
 /// tool list rather than retry.
+/// `error` with every mention of `real` in its message and `tool` field
+/// replaced by `received`, the name the client sent.
+fn name_refusal_as_sent(mut error: McpError, received: &str, real: &str) -> McpError {
+    if let Some(tool) = error
+        .data
+        .as_mut()
+        .and_then(|data| data.get_mut("tool"))
+        .filter(|tool| tool.as_str() == Some(real))
+    {
+        *tool = serde_json::Value::String(received.to_owned());
+    }
+    if error.message.contains(real) {
+        error.message = error.message.replace(real, received).into();
+    }
+    error
+}
+
 pub(crate) fn tool_unavailable_error(tool: &str, trace_id: &str) -> McpError {
     McpError::new(
         rmcp::model::ErrorCode::INVALID_PARAMS,
@@ -4839,10 +4856,12 @@ impl ServerHandler for GatewayServer {
         // the standard unavailable-tool answer, naming only what the client
         // sent.
         let mut name_error = None;
+        let mut mapped_from = None;
         if !crate::client_tool_names::is_real_name(&request.name) {
             let received = request.name.to_string();
             match self.real_tool_name(&received, principal.as_ref()).await {
                 Some(name) => {
+                    mapped_from = Some((received, name.clone()));
                     tracing::Span::current()
                         .record("gen_ai.tool.name", tracing::field::display(&name));
                     request.name = name.into();
@@ -4907,6 +4926,14 @@ impl ServerHandler for GatewayServer {
                 self.dispatch_tool_call_with(request, principal.as_ref(), &caller, ctx.ct.clone())
                     .await
             }
+        };
+        // A refusal names only what the client sent, so a call by shown name
+        // never learns the real name of a tool it could not reach.
+        let result = match (result, mapped_from) {
+            (Err(error), Some((received, real))) => {
+                Err(name_refusal_as_sent(error, &received, &real))
+            }
+            (result, _) => result,
         };
         // When a propose_change just queued a change and the client
         // negotiated elicitation, send the present operator straight to the
@@ -6302,5 +6329,34 @@ mod skill_extension_server_tests {
                 && row.outcome == AuditOutcome::Denied
                 && row.reason.as_deref() == Some(waygate_core::SKILL_PROFILE_REFUSAL_REASON)
         }));
+    }
+}
+
+#[cfg(test)]
+mod shown_name_refusal_tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_names_only_what_the_client_sent() {
+        let refused = name_refusal_as_sent(
+            tool_unavailable_error("garage.buckets.list", "trace"),
+            "garage_buckets_list",
+            "garage.buckets.list",
+        );
+        assert_eq!(
+            refused.data.as_ref().unwrap()["tool"],
+            "garage_buckets_list"
+        );
+        assert!(!refused.message.contains("garage.buckets.list"));
+        assert!(refused.message.contains("garage_buckets_list"));
+
+        // An error about something else is left alone.
+        let other = name_refusal_as_sent(
+            McpError::invalid_params("bad arguments", Some(serde_json::json!({"tool": "x.y"}))),
+            "garage_buckets_list",
+            "garage.buckets.list",
+        );
+        assert_eq!(other.data.as_ref().unwrap()["tool"], "x.y");
+        assert_eq!(other.message, "bad arguments");
     }
 }

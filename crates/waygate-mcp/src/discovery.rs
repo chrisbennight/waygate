@@ -307,6 +307,38 @@ impl AuthorizedCatalog {
         crate::client_tool_names::ShownNames::new(real.iter().map(String::as_str), &sources)
     }
 
+    /// The name `tools/list` would show `principal` for one tool, read from
+    /// configured names and that tool's own source only: its shown name when
+    /// exactly one source could begin it and no other tool of the source
+    /// shares it, otherwise its dotted name.
+    pub async fn listed_name(&self, principal: &Principal, tool: &CatalogTool) -> String {
+        let real = tool.identity.qualified_name();
+        let builtins = self.builtins.snapshot();
+        let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
+        let shown = crate::client_tool_names::presented_name(&real);
+        let source = tool.identity.source.name();
+        if crate::client_tool_names::source_for(&shown, sources.iter().map(String::as_str))
+            != Some(source)
+        {
+            return real;
+        }
+        let Some(tools) = crate::client_tool_names::source_tools(
+            &builtins,
+            self.catalog.as_ref(),
+            principal.tenant.as_str(),
+            source,
+        )
+        .await
+        else {
+            return real;
+        };
+        let rest = &shown[crate::client_tool_names::presented_name(source).len() + 1..];
+        match crate::client_tool_names::unique_match(rest, tools.iter().map(String::as_str)) {
+            Some(name) if name == tool.identity.name => shown,
+            _ => real,
+        }
+    }
+
     /// The real name a tool name selects for `principal`: a dotted name as
     /// given, or the one tool whose shown name it is.
     pub async fn real_name(&self, principal: &Principal, name: &str) -> Option<String> {

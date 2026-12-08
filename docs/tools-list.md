@@ -94,23 +94,27 @@ shown name that matches no tool gets the unavailable-tool error, naming only
 what the client sent.
 
 A shown name cannot be split to find its server, because server names may
-contain `_`. It belongs to the longest configured server (or built-in
-namespace) whose shown name it begins with, followed by `_`. With servers
-`home_assistant` and `home_assistant_parents`, the name
-`home_assistant_parents_get_state` belongs to `home_assistant_parents`. That
-choice depends only on configured server names, never on which upstreams are
-connected or what they currently list, so a shown name never moves to another
-server's tool. If its server is disconnected, the call gets the
-unavailable-tool error. Within the server, the call reaches the one tool whose
-shown name matches.
+contain `_`. It belongs to the one configured server (or built-in namespace)
+whose shown name it begins with, followed by `_`. That choice depends only on
+configured server names, never on which upstreams are connected or what they
+currently list, and a configuration change can only make a shown name
+refused, never move it to another server. Within the server, the call reaches
+the one tool whose shown name matches. If the server's catalog cannot be read
+or lists no such tool, for example while the upstream is disconnected, the
+call goes to that server under the rest of the name and gets exactly the
+answer that dotted call gets, including a retryable outage error. A refusal
+names only the name the client sent.
 
-The gateway never guesses between tools. A listed tool keeps its dotted name,
-and its shown name is refused on call, when:
+The gateway never guesses between tools or servers. A listed tool keeps its
+dotted name, and its shown name is refused on call, when:
 
 - another tool of the same server has the same shown name, such as `x.y` and
   `x_y`; or
-- its shown name belongs to another server, such as a tool `parents_get_state`
-  on `home_assistant` when `home_assistant_parents` is also configured; or
+- its shown name could begin with more than one configured server. With
+  servers `home_assistant` and `home_assistant_parents`, every
+  `home_assistant_parents` tool, and any `home_assistant` tool whose name
+  starts with `parents_`, keeps its dotted name. Rename one server, for
+  example to `home-assistant-parents`, to give its tools shown names; or
 - two servers have the same shown name, such as `a b` and `a_b`.
 
 Each `tools/list` that withholds a shown name logs a warning naming the tools

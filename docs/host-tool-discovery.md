@@ -95,7 +95,8 @@ tool by discovering or caching its declaration.
 `mcp-test-client host-contract` uses stateless MCP 2026 discovery and checks
 the two interoperability properties a deferred host depends on: the named
 ordinary tool appears in standard `tools/list`, then succeeds through a direct
-`tools/call`. It never sends host-specific metadata.
+`tools/call`. Name the tool by its dotted `<server>.<tool>` name; the probe
+finds it under the name `tools/list` shows and calls it by that name. It never sends host-specific metadata.
 
 Against the repository's modern smoke upstream:
 

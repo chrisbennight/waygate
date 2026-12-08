@@ -38,13 +38,14 @@ pub async fn run(ctx: &Context, args: HostContractArgs) -> Result<()> {
             .list_tools(Default::default())
             .await
             .context("list standard MCP tools")?;
-        require_listed_tool(&listed.tools, &args.tool)?;
+        let listed_name = require_listed_tool(&listed.tools, &args.tool)?;
 
-        let params = CallToolRequestParams::new(args.tool.clone()).with_arguments(arguments);
+        // Call the tool by the name the catalog lists, as a host would.
+        let params = CallToolRequestParams::new(listed_name.clone()).with_arguments(arguments);
         let result = client
             .call_tool(params)
             .await
-            .with_context(|| format!("directly call {}", args.tool))?;
+            .with_context(|| format!("directly call {listed_name}"))?;
         if result.is_error.unwrap_or(false) {
             anyhow::bail!("direct tool call returned isError=true");
         }
@@ -96,11 +97,31 @@ fn parse_arguments(raw: &str) -> Result<Map<String, Value>> {
     }
 }
 
-fn require_listed_tool(tools: &[Tool], name: &str) -> Result<()> {
-    if tools.iter().any(|tool| tool.name.as_ref() == name) {
-        return Ok(());
-    }
-    anyhow::bail!("`{name}` was not present in the authorization-scoped standard tools/list result")
+/// The name under which `tools/list` lists the dotted tool `name`: the
+/// gateway shows tools with every character outside `[A-Za-z0-9_-]` replaced
+/// by `_`, and lists a tool under its dotted name when that shown name is
+/// not available.
+fn require_listed_tool(tools: &[Tool], name: &str) -> Result<String> {
+    let shown: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    tools
+        .iter()
+        .map(|tool| tool.name.as_ref())
+        .find(|listed| *listed == shown || *listed == name)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "`{name}` was not present in the authorization-scoped standard tools/list result"
+            )
+        })
 }
 
 #[cfg(test)]
@@ -142,8 +163,15 @@ mod tests {
 
     #[test]
     fn proof_requires_exact_standard_catalog_membership() {
-        let tools = vec![tool("modern-smoke.ping")];
-        assert!(require_listed_tool(&tools, "modern-smoke.ping").is_ok());
+        let tools = vec![tool("modern-smoke_ping"), tool("other.x_y")];
+        assert_eq!(
+            require_listed_tool(&tools, "modern-smoke.ping").unwrap(),
+            "modern-smoke_ping"
+        );
+        assert_eq!(
+            require_listed_tool(&tools, "other.x_y").unwrap(),
+            "other.x_y"
+        );
         assert!(require_listed_tool(&tools, "modern-smoke.missing").is_err());
     }
 }

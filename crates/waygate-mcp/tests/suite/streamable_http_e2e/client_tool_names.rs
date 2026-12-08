@@ -220,10 +220,22 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             );
         }
 
-        // A shared shown name is never guessed, and an unknown shown name
-        // answers like an unknown dotted name, naming only what the client
-        // sent.
-        for name in ["demo_x_y", "codemode_missing", "missing_tool"] {
+        // A name that matches no listed tool of its server reaches that
+        // server under the rest of the name, so it gets the dotted call's
+        // answer; this fixture accepts any `demo` tool.
+        let forwarded = legacy
+            .call_tool(CallToolRequestParams::new("demo_missing"))
+            .await
+            .unwrap();
+        assert_eq!(
+            forwarded.content[0].as_text().unwrap().text,
+            "called demo.missing"
+        );
+
+        // A shared shown name is never guessed, and a shown name no server
+        // owns answers like an unknown dotted name, naming only what the
+        // client sent.
+        for name in ["demo_x_y", "missing_tool"] {
             let missing = stateless_response_json(
                 stateless_post(
                     &http,
@@ -242,6 +254,41 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             );
             assert_eq!(missing["error"]["data"]["tool"], name, "{missing}");
         }
+        // An unknown name in a built-in namespace gets that built-in's own
+        // answer for the dotted name, again naming only what was sent.
+        let dotted = stateless_response_json(
+            stateless_post(
+                &http,
+                &url,
+                5,
+                "tools/call",
+                json!({"name": "codemode.missing", "arguments": {}}),
+                client,
+            )
+            .await,
+        )
+        .await;
+        let shown = stateless_response_json(
+            stateless_post(
+                &http,
+                &url,
+                6,
+                "tools/call",
+                json!({"name": "codemode_missing", "arguments": {}}),
+                client,
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(shown["error"]["code"], dotted["error"]["code"], "{shown}");
+        assert_eq!(
+            shown["error"]["message"].as_str(),
+            dotted["error"]["message"]
+                .as_str()
+                .map(|message| message.replace("codemode.missing", "codemode_missing"))
+                .as_deref(),
+            "{shown}"
+        );
         let _ = legacy.cancel().await;
     }
     server.shutdown().await;

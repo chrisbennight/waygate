@@ -207,9 +207,8 @@ impl DiscoveryTools {
         let Some(record) = record else {
             return Err(unavailable_tool());
         };
-        let visible = self.stable_visible_tools(principal).await?;
-        let names = self.catalog.shown_names(&visible).await;
-        Ok(structured(&InspectResponse::from_tool(record, &names)))
+        let listed = self.catalog.listed_name(principal, &record).await;
+        Ok(structured(&InspectResponse::from_tool(record, listed)))
     }
 }
 
@@ -534,8 +533,8 @@ struct InspectResponse {
 }
 
 impl InspectResponse {
-    fn from_tool(tool: CatalogTool, names: &ShownNames) -> Self {
-        let listed = listed_name(&tool, names);
+    /// `listed` is the name `tools/list` shows for the tool.
+    fn from_tool(tool: CatalogTool, listed: String) -> Self {
         let mut definition = tool.definition;
         definition.name = listed.clone().into();
         Self {
@@ -1271,7 +1270,8 @@ mod tests {
         )
         .expect("self-contained upstream schema is publishable");
 
-        let definition = InspectResponse::from_tool(record, &ShownNames::default()).definition;
+        let definition =
+            InspectResponse::from_tool(record.clone(), record.identity.qualified_name()).definition;
         assert!(waygate_mcp::tool_schema::inspector_portable_schema(
             &definition["inputSchema"]
         ));
@@ -1519,7 +1519,7 @@ mod tests {
             false,
         );
 
-        let exact = InspectResponse::from_tool(record.clone(), &ShownNames::default());
+        let exact = InspectResponse::from_tool(record.clone(), record.identity.qualified_name());
         assert_eq!(
             exact.definition["description"],
             record.definition.description.as_deref().unwrap()
@@ -1575,7 +1575,7 @@ mod tests {
                     .unwrap();
             let inspected = serde_json::to_value(InspectResponse::from_tool(
                 tool.clone(),
-                &ShownNames::default(),
+                tool.identity.qualified_name(),
             ))
             .unwrap();
             assert_eq!(keys(summary), ["description", "name"]);

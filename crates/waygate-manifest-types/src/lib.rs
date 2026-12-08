@@ -1907,10 +1907,10 @@ pub fn validate_manifest_invariants(m: &UpstreamManifest) -> Result<(), Upstream
                 || m.name
                     .strip_prefix(*reserved)
                     .is_some_and(|rest| rest.starts_with('.'))
-                // Clients are shown names with `_` in place of `.` and are
-                // routed to the longest source name a shown name begins
-                // with, so an upstream must not take a built-in's shown name
-                // either.
+                // Clients are shown names with `_` in place of `.`, and a
+                // shown name that more than one source could begin is
+                // refused, so an upstream must not begin a built-in's shown
+                // name either.
                 || shown_name_reaches_builtin(&m.name, reserved)
         })
     {
