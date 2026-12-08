@@ -1055,6 +1055,17 @@ fn validate_resource_claim_set(
     Ok(())
 }
 
+/// Whether an upstream named `name` would shadow built-in `namespace` in the
+/// names clients are shown: its shown name equals the namespace's, or begins
+/// with it followed by `_`.
+fn shown_name_reaches_builtin(name: &str, namespace: &str) -> bool {
+    let shown = waygate_core::shown_tool_name(name);
+    let namespace = waygate_core::shown_tool_name(namespace);
+    shown
+        .strip_prefix(namespace.as_str())
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+}
+
 /// Map an upstream `name` to its canonical manifest filename
 /// (`<name>.yaml`), refusing any name that isn't a single safe path
 /// component. Centralised so the write path (and any future reader that
@@ -1896,6 +1907,11 @@ pub fn validate_manifest_invariants(m: &UpstreamManifest) -> Result<(), Upstream
                 || m.name
                     .strip_prefix(*reserved)
                     .is_some_and(|rest| rest.starts_with('.'))
+                // Clients are shown names with `_` in place of `.` and are
+                // routed to the longest source name a shown name begins
+                // with, so an upstream must not take a built-in's shown name
+                // either.
+                || shown_name_reaches_builtin(&m.name, reserved)
         })
     {
         return Err(UpstreamError::InvalidManifest(format!(
@@ -3466,7 +3482,12 @@ tools:
         // tool call before the `<server>.<tool>` split) — the second case
         // is exercised below.
         for reserved in waygate_core::RESERVED_BUILTIN_NAMESPACES {
-            for bad in [(*reserved).to_owned(), format!("{reserved}.foo")] {
+            for bad in [
+                (*reserved).to_owned(),
+                format!("{reserved}.foo"),
+                format!("{reserved}_foo"),
+                format!("{reserved} foo"),
+            ] {
                 let mut m = base_manifest();
                 m.name = bad.clone();
                 match validate_manifest_invariants(&m) {

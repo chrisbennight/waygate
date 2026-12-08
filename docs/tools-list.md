@@ -94,16 +94,36 @@ shown name that matches no tool gets the unavailable-tool error, naming only
 what the client sent.
 
 A shown name cannot be split to find its server, because server names may
-contain `_`. The gateway matches it against every tool's real name instead.
-Two tools can share a shown name: server `a_b` with tool `c`, and server `a`
-with tool `b_c`, both become `a_b_c`. The gateway never guesses between them.
-Both are listed under their dotted names only, a call by the shared shown name
-gets the unavailable-tool error, and each `tools/list` logs a warning naming
-both tools. Rename an upstream or tool to give each a distinct shown name.
-Adding an upstream can create such a clash for a name that worked before, so
-watch for this warning after catalog changes.
+contain `_`. It belongs to the longest configured server (or built-in
+namespace) whose shown name it begins with, followed by `_`. With servers
+`home_assistant` and `home_assistant_parents`, the name
+`home_assistant_parents_get_state` belongs to `home_assistant_parents`. That
+choice depends only on configured server names, never on which upstreams are
+connected or what they currently list, so a shown name never moves to another
+server's tool. If its server is disconnected, the call gets the
+unavailable-tool error. Within the server, the call reaches the one tool whose
+shown name matches.
 
-The connection instructions write built-in tool names in their shown form.
+The gateway never guesses between tools. A listed tool keeps its dotted name,
+and its shown name is refused on call, when:
+
+- another tool of the same server has the same shown name, such as `x.y` and
+  `x_y`; or
+- its shown name belongs to another server, such as a tool `parents_get_state`
+  on `home_assistant` when `home_assistant_parents` is also configured; or
+- two servers have the same shown name, such as `a b` and `a_b`.
+
+Each `tools/list` that withholds a shown name logs a warning naming the tools
+involved. Rename a tool or server to give each a distinct shown name. These
+decisions use only configured server names and the tools the caller can see,
+so a listing reveals nothing about tools hidden from the caller. In the rare
+case that a hidden tool of the same server shares a listed tool's shown name,
+a call by that shown name is refused; the dotted name still works. An upstream
+whose shown name equals a built-in namespace's, or begins with it followed by
+`_`, is refused at load, so built-in shown names are always available.
+
+The connection instructions and built-in tool descriptions write built-in tool
+names in their shown form.
 `gateway-discovery.search` and `gateway-discovery.inspect` report the same
 name `tools/list` shows, and `inspect` accepts either form. Names inside Code
 Mode programs, and the names `codemode.search` and `codemode.describe` use,

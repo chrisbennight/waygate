@@ -291,25 +291,36 @@ impl AuthorizedCatalog {
     }
 
     /// Process-local authoritative catalog lookup-error generation.
-    /// Shown names for every tool in the gateway, the same set `tools/list`
-    /// uses, so a name a discovery result reports is one a call accepts.
-    pub async fn shown_names(&self) -> crate::client_tool_names::ShownNames {
+    /// Shown names for a caller's view, decided exactly as `tools/list`
+    /// decides them, so a name a discovery result reports is one a call
+    /// accepts.
+    pub async fn shown_names(
+        &self,
+        visible: &[CatalogTool],
+    ) -> crate::client_tool_names::ShownNames {
         let builtins = self.builtins.snapshot();
-        crate::client_tool_names::ShownNames::new(
-            crate::client_tool_names::real_names(&builtins, self.catalog.as_ref(), None)
-                .await
-                .unwrap_or_default(),
-        )
+        let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
+        let real: Vec<String> = visible
+            .iter()
+            .map(|tool| tool.identity.qualified_name())
+            .collect();
+        crate::client_tool_names::ShownNames::new(real.iter().map(String::as_str), &sources)
     }
 
-    /// The real name a tool name selects: a dotted name as given, or the
-    /// one tool whose shown name it is.
-    pub async fn real_name(&self, name: &str) -> Option<String> {
-        if crate::client_tool_names::is_real_name(name) {
-            return Some(name.to_owned());
-        }
+    /// The real name a tool name selects for `principal`: a dotted name as
+    /// given, or the one tool whose shown name it is.
+    pub async fn real_name(&self, principal: &Principal, name: &str) -> Option<String> {
         let builtins = self.builtins.snapshot();
-        crate::client_tool_names::real_name(&builtins, self.catalog.as_ref(), name).await
+        let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
+        crate::client_tool_names::real_name(name, &sources, |source| {
+            crate::client_tool_names::source_tools(
+                &builtins,
+                self.catalog.as_ref(),
+                principal.tenant.as_str(),
+                source,
+            )
+        })
+        .await
     }
 
     pub fn discovery_error_generation(&self) -> u64 {

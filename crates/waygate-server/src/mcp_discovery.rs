@@ -159,6 +159,7 @@ impl DiscoveryTools {
         }
         let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
         let visible = self.stable_visible_tools(principal).await?;
+        let names = self.catalog.shown_names(&visible).await;
         let ranked = rank_visible_tools(query, visible);
         let cursor_supplied = params.cursor.is_some();
         let page = paginate_search(
@@ -176,7 +177,6 @@ impl DiscoveryTools {
             );
         }
         let (ranked, next_cursor) = page?;
-        let names = self.catalog.shown_names().await;
         Ok(structured(&SearchResponse {
             tools: ranked
                 .into_iter()
@@ -194,7 +194,7 @@ impl DiscoveryTools {
         validate_selector(&params.name, "name")?;
         let Some(identity) = self
             .catalog
-            .real_name(&params.name)
+            .real_name(principal, &params.name)
             .await
             .as_deref()
             .and_then(CatalogToolIdentity::from_qualified_name)
@@ -207,7 +207,8 @@ impl DiscoveryTools {
         let Some(record) = record else {
             return Err(unavailable_tool());
         };
-        let names = self.catalog.shown_names().await;
+        let visible = self.stable_visible_tools(principal).await?;
+        let names = self.catalog.shown_names(&visible).await;
         Ok(structured(&InspectResponse::from_tool(record, &names)))
     }
 }
@@ -510,7 +511,7 @@ struct ToolSummary {
 /// name when another tool shares the shown name.
 fn listed_name(tool: &CatalogTool, names: &ShownNames) -> String {
     let real = tool.identity.qualified_name();
-    names.shown(&real).unwrap_or(real)
+    names.shown(&real).map(str::to_owned).unwrap_or(real)
 }
 
 impl ToolSummary {

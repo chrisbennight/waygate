@@ -24,7 +24,7 @@ impl waygate_mcp::BuiltinTools for NamingBuiltin {
             self.describe(),
             vec![Tool::new(
                 format!("{}.{}", self.namespace, self.tool),
-                "naming stub tool",
+                "naming stub tool; see codemode.search",
                 schema,
             )],
         )
@@ -137,6 +137,17 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             .map(|tool| tool.name.to_string())
             .collect();
         assert_eq!(legacy_names, expected_names, "{client} legacy list");
+        let listed = legacy.list_tools(None).await.unwrap().tools;
+        let ping = listed
+            .iter()
+            .find(|tool| tool.name == "codemode0_ping")
+            .unwrap();
+        // Built-in descriptions name other built-ins as the client registers
+        // them.
+        assert_eq!(
+            ping.description.as_deref(),
+            Some("naming stub tool; see codemode_search")
+        );
         let stateless = stateless_response_json(
             stateless_post(&http, &url, 1, "tools/list", json!({}), client).await,
         )

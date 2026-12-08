@@ -1049,43 +1049,66 @@ impl GatewayServer {
         )
     }
 
-    async fn real_tool_names(&self, received: Option<&str>) -> Option<Vec<String>> {
-        crate::client_tool_names::real_names(&self.builtins, self.catalog.as_ref(), received).await
-    }
-
     /// The real name of the one tool whose shown name is `received`, or
     /// `None` when no tool or more than one tool has that shown name.
-    async fn real_tool_name(&self, received: &str) -> Option<String> {
-        crate::client_tool_names::real_name(&self.builtins, self.catalog.as_ref(), received).await
+    async fn real_tool_name(
+        &self,
+        received: &str,
+        principal: Option<&Principal>,
+    ) -> Option<String> {
+        let sources =
+            crate::client_tool_names::sources(&self.builtins, self.catalog.as_ref()).await;
+        let tenant = principal
+            .map(|principal| principal.tenant.as_str())
+            .unwrap_or(waygate_core::TenantId::DEFAULT);
+        crate::client_tool_names::real_name(received, &sources, |source| {
+            crate::client_tool_names::source_tools(
+                &self.builtins,
+                self.catalog.as_ref(),
+                tenant,
+                source,
+            )
+        })
+        .await
     }
 
     /// Final instructions: every built-in tool the text names is written in
     /// its shown form, so the instructions match the names the client
     /// registers, followed by the shown-name guidance.
     fn shown_name_instructions(&self, instructions: Option<String>) -> String {
-        let mut text = instructions.unwrap_or_default();
-        let mut names = crate::client_tool_names::builtin_real_names(&self.builtins);
-        names.sort_unstable_by_key(|name| std::cmp::Reverse(name.len()));
-        for name in &names {
-            text = text.replace(
-                name.as_str(),
-                &crate::client_tool_names::presented_name(name),
-            );
-        }
+        let names = crate::client_tool_names::builtin_real_names(&self.builtins);
+        let text = crate::client_tool_names::with_shown_builtin_names(
+            &instructions.unwrap_or_default(),
+            &names,
+        );
         format!("{text} {}", crate::client_tool_names::GUIDANCE)
     }
 
-    /// Show every listed tool under its shown name. A tool whose shown name
-    /// another tool shares keeps its dotted name, so every shown name listed
-    /// is one a call accepts.
+    /// Show every listed tool under its shown name, and write built-in tool
+    /// names in built-in descriptions in their shown form. A tool keeps its
+    /// dotted name when a call could not take its shown name back to it.
     async fn present_shown_names(&self, visible: &mut [Tool]) {
+        let sources =
+            crate::client_tool_names::sources(&self.builtins, self.catalog.as_ref()).await;
         let names = crate::client_tool_names::ShownNames::new(
-            self.real_tool_names(None).await.unwrap_or_default(),
+            visible.iter().map(|tool| tool.name.as_ref()),
+            &sources,
         );
-        crate::client_tool_names::warn_shared(&names);
+        let builtin_names = crate::client_tool_names::builtin_real_names(&self.builtins);
         for tool in visible {
+            if builtin_names.iter().any(|name| name == tool.name.as_ref()) {
+                if let Some(description) = tool.description.as_deref() {
+                    tool.description = Some(
+                        crate::client_tool_names::with_shown_builtin_names(
+                            description,
+                            &builtin_names,
+                        )
+                        .into(),
+                    );
+                }
+            }
             if let Some(shown) = names.shown(&tool.name) {
-                tool.name = shown.into();
+                tool.name = shown.to_owned().into();
             }
         }
     }
@@ -4818,7 +4841,7 @@ impl ServerHandler for GatewayServer {
         let mut name_error = None;
         if !crate::client_tool_names::is_real_name(&request.name) {
             let received = request.name.to_string();
-            match self.real_tool_name(&received).await {
+            match self.real_tool_name(&received, principal.as_ref()).await {
                 Some(name) => {
                     tracing::Span::current()
                         .record("gen_ai.tool.name", tracing::field::display(&name));
