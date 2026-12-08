@@ -291,6 +291,27 @@ impl AuthorizedCatalog {
     }
 
     /// Process-local authoritative catalog lookup-error generation.
+    /// Shown names for every tool in the gateway, the same set `tools/list`
+    /// uses, so a name a discovery result reports is one a call accepts.
+    pub async fn shown_names(&self) -> crate::client_tool_names::ShownNames {
+        let builtins = self.builtins.snapshot();
+        crate::client_tool_names::ShownNames::new(
+            crate::client_tool_names::real_names(&builtins, self.catalog.as_ref(), None)
+                .await
+                .unwrap_or_default(),
+        )
+    }
+
+    /// The real name a tool name selects: a dotted name as given, or the
+    /// one tool whose shown name it is.
+    pub async fn real_name(&self, name: &str) -> Option<String> {
+        if crate::client_tool_names::is_real_name(name) {
+            return Some(name.to_owned());
+        }
+        let builtins = self.builtins.snapshot();
+        crate::client_tool_names::real_name(&builtins, self.catalog.as_ref(), name).await
+    }
+
     pub fn discovery_error_generation(&self) -> u64 {
         self.catalog.discovery_error_generation()
     }

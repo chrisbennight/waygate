@@ -43,7 +43,7 @@ async fn fixture_schemas_keep_authoritative_calls_across_protocols_and_presentat
             let shown = listed
                 .tools
                 .iter()
-                .find(|tool| tool.name == "demo.echo")
+                .find(|tool| tool.name == "demo_echo")
                 .unwrap();
             assert_eq!(
                 Value::Object((*shown.input_schema).clone()) != schema,
@@ -59,7 +59,7 @@ async fn fixture_schemas_keep_authoritative_calls_across_protocols_and_presentat
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|tool| tool["name"] == "demo.echo")
+                .find(|tool| tool["name"] == "demo_echo")
                 .unwrap();
             assert_eq!(
                 shown["inputSchema"] != schema,
@@ -143,7 +143,7 @@ async fn selected_clients_register_simplified_tools_but_calls_keep_full_validati
     .await;
     let legacy = connect_named_client(server.addr, "Restricted-Client").await;
     let listed = legacy.list_tools(None).await.unwrap();
-    let presented = listed.tools.iter().find(|t| t.name == "demo.echo").unwrap();
+    let presented = listed.tools.iter().find(|t| t.name == "demo_echo").unwrap();
     assert!(!presented.input_schema.contains_key("allOf"));
     assert!(presented
         .description
@@ -192,7 +192,7 @@ async fn selected_clients_register_simplified_tools_but_calls_keep_full_validati
             .as_array()
             .unwrap()
             .iter()
-            .find(|t| t["name"] == "demo.echo")
+            .find(|t| t["name"] == "demo_echo")
             .unwrap();
         assert_eq!(tool["inputSchema"].get("allOf").is_none(), adapted);
         let discovered = stateless_response_json(

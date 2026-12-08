@@ -3883,7 +3883,7 @@
           "type": "object",
           "properties": {
             "name": {
-              "description": "Fully-qualified `<server>.<tool>` name, exactly as `search` returns\nit and `tools/call` accepts it.",
+              "description": "Tool name exactly as `search` returns it and `tools/list` shows it.\nThe dotted `<server>.<tool>` name is also accepted.",
               "type": "string"
             }
           }
@@ -3898,7 +3898,7 @@
               "type": "object",
               "properties": {
                 "name": {
-                  "description": "Fully-qualified downstream MCP tool name.",
+                  "description": "Tool name as `tools/list` shows it and `tools/call` accepts it.",
                   "type": "string"
                 },
                 "source_kind": {

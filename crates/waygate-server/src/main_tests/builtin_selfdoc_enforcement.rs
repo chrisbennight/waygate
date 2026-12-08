@@ -21,12 +21,11 @@ fn all_builtin_tools() -> Vec<Tool> {
     tools
 }
 
-/// Clients selected for underscore tool names call built-ins by their
-/// underscore form, which the gateway maps back by exact match. Every
-/// built-in must therefore have a distinct underscore name that the strictest
-/// observed client tool-name rule accepts.
+/// Clients call built-ins by their shown name, which the gateway maps back
+/// by exact match. Every built-in must therefore have a distinct shown name
+/// that the strictest observed client tool-name rule accepts.
 #[test]
-fn every_builtin_tool_has_a_distinct_valid_underscore_name() {
+fn every_builtin_tool_has_a_distinct_valid_shown_name() {
     // Every namespace production registers, including discovery.
     let mut tools = all_builtin_tools();
     tools.extend(crate::mcp_discovery::surface_catalog().definitions());
@@ -39,12 +38,12 @@ fn every_builtin_tool_has_a_distinct_valid_underscore_name() {
                 && presented
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
-            "{} has underscore name {presented} outside ^[a-zA-Z0-9_-]{{1,64}}$",
+            "{} has shown name {presented} outside ^[a-zA-Z0-9_-]{{1,64}}$",
             t.name,
         );
         assert!(
             seen.insert(presented.clone()),
-            "{} shares underscore name {presented} with another built-in",
+            "{} shares shown name {presented} with another built-in",
             t.name,
         );
     }

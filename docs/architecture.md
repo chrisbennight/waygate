@@ -155,8 +155,10 @@ The hot path for one tool call:
    their own projection before joining the result.
    A held `tools/list` view is bound to one principal and presentation and
    serves only that traversal's continuations.
-   Legacy sessions receive the same catalog unpaginated; tools are invoked as
-   `<server>.<tool>`. Upstream `resources/list` pages and `resources/read`
+   Legacy sessions receive the same catalog unpaginated. Tools are listed under
+   shown names without dots and invoked by either that name or
+   `<server>.<tool>`; see
+   [clients that reject dots in tool names](tools-list.md#clients-that-reject-dots-in-tool-names). Upstream `resources/list` pages and `resources/read`
    results retain their original URIs and pass through the same authenticated
    server-visibility boundary, followed by dedicated Cedar `ListResources` or
    `ReadResource` authorization. Tool-confined profiles expose no native

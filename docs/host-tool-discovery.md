@@ -15,8 +15,8 @@ The portable path has four parts:
    description, schemas, title, annotations, and extension metadata.
 3. A capable host defers that server or catalog, searches it outside model
    context, and loads a bounded set of matching definitions for the model.
-4. The selected tool is invoked directly as `<server>.<tool>` through standard
-   `tools/call`. A generic gateway invocation wrapper is not part of this
+4. The selected tool is invoked directly, by the name `tools/list` shows or by
+   `<server>.<tool>`, through standard `tools/call`. A generic gateway invocation wrapper is not part of this
    contract.
 
 The host owns selection quality, the maximum number of definitions it loads,

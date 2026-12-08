@@ -1050,6 +1050,12 @@ async fn gateway_main() -> anyhow::Result<()> {
     );
     let client_observations =
         Arc::new(waygate_mcp::client_observations::ClientObservationStore::new());
+    if cfg.retired_underscore_tool_name_clients_set {
+        tracing::warn!(
+            "GATEWAY_UNDERSCORE_TOOL_NAME_CLIENTS no longer has any effect: every client is shown \
+             tool names without dots; remove the setting"
+        );
+    }
     let mcp_factory = Arc::new(mcp_factory::McpServerFactory {
         client_observations: client_observations.clone(),
         catalog: catalog.clone(),
@@ -1091,7 +1097,6 @@ async fn gateway_main() -> anyhow::Result<()> {
         codemode_only_tools_clients: codemode_only_tools_clients.clone(),
         tools_list_cache_ttl: cfg.tools_list_cache_ttl,
         root_composition_clients: cfg.root_composition_clients.clone(),
-        underscore_tool_name_clients: cfg.underscore_tool_name_clients.clone(),
         idjag_advertise_ema,
         mcp_ping_interval,
     });

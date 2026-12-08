@@ -325,7 +325,7 @@ async fn native_task_capabilities_preserve_wrapped_count_contracts() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|tool| tool["name"] == "alpha.work")
+        .find(|tool| tool["name"] == "alpha_work")
         .unwrap();
     assert!(tool.get("execution").is_none());
     assert_eq!(tool["inputSchema"]["properties"]["limit"]["maximum"], 1024);

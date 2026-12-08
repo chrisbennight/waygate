@@ -5,7 +5,8 @@ not already know which upstream server or gateway-local namespace owns a
 capability:
 
 1. Call `gateway-discovery.search` with keywords or a natural-language query.
-   The response contains each tool's fully-qualified `name` and a description,
+   The response contains each tool's `name`, exactly as `tools/list` shows it,
+   and a description,
    but no schemas. Titles and descriptions are preview text with a bounded
    character budget; inspection remains the exact documentation authority.
 2. Pass that `name` unchanged to `gateway-discovery.inspect`. The response
@@ -36,10 +37,13 @@ do not return them. Invocation evaluates them at the authoritative call
 boundary and reports an approval or step-up requirement there.
 
 The catalog contains both ordinary upstream tools and gateway-local built-ins.
-One fully-qualified name identifies a tool on every surface, and clients never
-split it. The gateway reads it the way `tools/call` routes it: server names
-cannot contain a dot and built-in namespaces are reserved against them, so the
-first dot separates the source from the tool.
+Discovery reports each tool under the name `tools/list` shows, and clients
+never split it. `inspect` and `tools/call` accept either that shown name or the
+dotted `<server>.<tool>` name; see
+[clients that reject dots in tool names](tools-list.md#clients-that-reject-dots-in-tool-names).
+A dotted name is read the way `tools/call` routes it: server names cannot
+contain a dot and built-in namespaces are reserved against them, so the first
+dot separates the source from the tool. Code Mode keeps the dotted names.
 Gateway-local handlers publish weak references into the per-request catalog
 registry, so discovery can include its own surface and other built-ins without
 creating an ownership cycle.
