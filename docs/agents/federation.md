@@ -123,7 +123,8 @@ following (mirrored, once each):
    ```
 
    List each tool under the exact name the peer's `tools/list`
-   shows. A Waygate peer shows its tools as `<server>__<tool>`
+   shows. A Waygate peer shows its tools with every `.` written
+   as `__`, such as `<server>__<tool>`
    (see [clients that reject dots in tool names](../tools-list.md#clients-that-reject-dots-in-tool-names)).
    A peer upgraded from a release that showed dotted names
    changes those names, so update these entries and any

@@ -112,15 +112,15 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
     let http = reqwest::Client::new();
 
     // Lists arrive sorted by the names the client receives. `demo.x.y` and
-    // `demo.x_y` share the shown name `demo__x_y`; the tool named exactly
-    // `x_y` keeps it and `demo.x.y` keeps its dotted name.
+    // `demo.x_y` are shown as `demo__x__y` and `demo__x_y`; `weird name/1`
+    // has characters that would not read back, so it keeps its dotted name.
     let expected_names: Vec<String> = [
         "codemode0__ping",
         "codemode__search",
-        "demo.x.y",
-        "demo__buckets_list",
+        "demo.weird name/1",
+        "demo__buckets__list",
         "demo__echo",
-        "demo__weird_name_1",
+        "demo__x__y",
         "demo__x_y",
     ]
     .map(str::to_owned)
@@ -156,7 +156,7 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
         assert_eq!(stateless_names, expected_names, "{client} stateless list");
         for name in &stateless_names {
             assert!(
-                is_valid_shown_name(name) || name == "demo.x.y",
+                is_valid_shown_name(name) || name == "demo.weird name/1",
                 "{name} is listed with a character some clients reject"
             );
         }
@@ -183,16 +183,17 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             "{client} stateless instructions"
         );
 
-        // Shown and dotted names reach the same tool; a tool that lost its
-        // shown name stays callable by its dotted name.
+        // Shown and dotted names reach the same tool; a tool without a shown
+        // name stays callable by its dotted name.
         for (name, answer) in [
             ("codemode.search", "builtin search"),
             ("codemode__search", "builtin search"),
             ("demo.echo", "called demo.echo"),
             ("demo__echo", "called demo.echo"),
-            ("demo__buckets_list", "called demo.buckets.list"),
-            ("demo__weird_name_1", "called demo.weird name/1"),
+            ("demo__buckets__list", "called demo.buckets.list"),
+            ("demo.weird name/1", "called demo.weird name/1"),
             ("demo.x.y", "called demo.x.y"),
+            ("demo__x__y", "called demo.x.y"),
             ("demo.x_y", "called demo.x_y"),
             ("demo__x_y", "called demo.x_y"),
         ] {
@@ -221,11 +222,10 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             );
         }
 
-        // A name that matches no tool of its server reaches that server
-        // under the rest of the name and gets the dotted call's refusal, and
-        // a shown name no server owns answers like an unknown dotted name.
-        // Both name only what the client sent.
-        for name in ["demo__missing", "missing_tool", "nobody__ping"] {
+        // A shown name reads back as its dotted name and gets that call's
+        // refusal, and a name that is no tool's shown name answers like an
+        // unknown dotted name. Every refusal names only what the client sent.
+        for name in ["demo__missing", "missing_tool", "nobody__ping", "demo___x"] {
             let missing = stateless_response_json(
                 stateless_post(
                     &http,

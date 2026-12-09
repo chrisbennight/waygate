@@ -38,18 +38,9 @@ pub async fn run(ctx: &Context, args: HostContractArgs) -> Result<()> {
             .list_tools(Default::default())
             .await
             .context("list standard MCP tools")?;
-        let listed_name = require_listed_tool(&listed.tools, &args.tool)?;
-
-        // Call by the listed name, as a host would, when that name can only
-        // mean the requested tool: a dotted name that already uses only
-        // allowed characters is shown as `<server>__<tool>` and a call by
-        // that name goes to exactly that tool. Otherwise call by the dotted
-        // name, so a different tool sharing the shown name never answers.
-        let call_name = if crate::gateway::is_exactly_shown(&args.tool) {
-            listed_name
-        } else {
-            args.tool.clone()
-        };
+        // Call by the listed name, as a host would. A shown name reads back
+        // as exactly one dotted name, so it can only reach the requested tool.
+        let call_name = require_listed_tool(&listed.tools, &args.tool)?;
         let params = CallToolRequestParams::new(call_name.clone()).with_arguments(arguments);
         let result = client
             .call_tool(params)
@@ -106,14 +97,14 @@ fn parse_arguments(raw: &str) -> Result<Map<String, Value>> {
     }
 }
 
-/// The name under which `tools/list` lists the dotted tool `name`, either
-/// its shown name or the dotted name itself.
+/// The name under which `tools/list` lists the dotted tool `name`: its
+/// shown name when it has one, otherwise the dotted name itself.
 fn require_listed_tool(tools: &[Tool], name: &str) -> Result<String> {
-    let shown = crate::gateway::shown_tool_name(name);
+    let expected = crate::gateway::shown_tool_name(name).unwrap_or_else(|| name.to_owned());
     tools
         .iter()
         .map(|tool| tool.name.as_ref())
-        .find(|listed| *listed == shown || *listed == name)
+        .find(|listed| *listed == expected)
         .map(str::to_owned)
         .ok_or_else(|| {
             anyhow::anyhow!(
@@ -153,12 +144,16 @@ mod tests {
     }
 
     #[test]
-    fn only_already_valid_names_are_called_by_their_shown_name() {
-        assert!(crate::gateway::is_exactly_shown("modern-smoke.ping"));
-        assert!(crate::gateway::is_exactly_shown("garage.x_y"));
-        assert!(!crate::gateway::is_exactly_shown("garage.x.y"));
-        assert!(!crate::gateway::is_exactly_shown("garage.a:b"));
-        assert!(!crate::gateway::is_exactly_shown("ping"));
+    fn shown_names_follow_the_gateway_rule() {
+        let shown = crate::gateway::shown_tool_name;
+        assert_eq!(
+            shown("modern-smoke.ping").as_deref(),
+            Some("modern-smoke__ping")
+        );
+        assert_eq!(shown("garage.x.y").as_deref(), Some("garage__x__y"));
+        assert_eq!(shown("garage.x_y").as_deref(), Some("garage__x_y"));
+        assert_eq!(shown("garage.a:b"), None);
+        assert_eq!(shown("ping"), None);
     }
 
     #[test]
@@ -170,15 +165,21 @@ mod tests {
 
     #[test]
     fn proof_requires_exact_standard_catalog_membership() {
-        let tools = vec![tool("modern-smoke__ping"), tool("other.x_y")];
+        let tools = vec![
+            tool("modern-smoke__ping"),
+            tool("other.a:b"),
+            tool("other.x_y"),
+        ];
         assert_eq!(
             require_listed_tool(&tools, "modern-smoke.ping").unwrap(),
             "modern-smoke__ping"
         );
         assert_eq!(
-            require_listed_tool(&tools, "other.x_y").unwrap(),
-            "other.x_y"
+            require_listed_tool(&tools, "other.a:b").unwrap(),
+            "other.a:b"
         );
+        // A tool with a shown name must be listed under it.
+        assert!(require_listed_tool(&tools, "other.x_y").is_err());
         assert!(require_listed_tool(&tools, "modern-smoke.missing").is_err());
     }
 }

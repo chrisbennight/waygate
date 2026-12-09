@@ -474,7 +474,7 @@ async fn codex_catalog_lists_and_directly_invokes_mutations() {
         .await
         .expect("Codex tools/list");
     let names: Vec<_> = listed.tools.iter().map(|tool| tool.name.as_ref()).collect();
-    for expected in ["demo__api_get", "demo__api_mutate", "demo__api_destroy"] {
+    for expected in ["demo__api__get", "demo__api__mutate", "demo__api__destroy"] {
         assert!(
             names.contains(&expected),
             "Codex must receive a callable declaration for {expected}: {names:?}"
@@ -519,7 +519,7 @@ async fn codex_direct_mutation_returns_structured_step_up_error_without_scope() 
         listed
             .tools
             .iter()
-            .any(|tool| tool.name.as_ref() == "demo__api_mutate"),
+            .any(|tool| tool.name.as_ref() == "demo__api__mutate"),
         "a step-up-capable operation must remain discoverable"
     );
 

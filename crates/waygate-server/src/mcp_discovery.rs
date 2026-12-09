@@ -29,7 +29,6 @@ use waygate_mcp::{
 use waygate_oidc::{Principal, Scope};
 
 use crate::mcp_builtin::{schema_obj, structured};
-use waygate_mcp::client_tool_names::ShownNames;
 
 pub const NAMESPACE: &str = waygate_core::DISCOVERY_BUILTIN_NAMESPACE;
 const DEFAULT_LIMIT: usize = waygate_mcp::discovery::DEFAULT_SEARCH_RESULTS;
@@ -159,7 +158,6 @@ impl DiscoveryTools {
         }
         let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
         let visible = self.stable_visible_tools(principal).await?;
-        let names = self.catalog.shown_names(&visible).await;
         let ranked = rank_visible_tools(query, visible);
         let cursor_supplied = params.cursor.is_some();
         let page = paginate_search(
@@ -177,10 +175,11 @@ impl DiscoveryTools {
             );
         }
         let (ranked, next_cursor) = page?;
+        let builtin_names = self.catalog.builtin_real_names();
         Ok(structured(&SearchResponse {
             tools: ranked
                 .into_iter()
-                .map(|tool| ToolSummary::from_tool(tool, &names))
+                .map(|tool| ToolSummary::from_tool(tool, &builtin_names))
                 .collect(),
             next_cursor,
         }))
@@ -192,10 +191,7 @@ impl DiscoveryTools {
         params: InspectParams,
     ) -> Result<CallToolResult, McpError> {
         validate_selector(&params.name, "name")?;
-        let Some(identity) = self
-            .catalog
-            .real_name(principal, &params.name)
-            .await
+        let Some(identity) = waygate_mcp::client_tool_names::real_name(&params.name)
             .as_deref()
             .and_then(CatalogToolIdentity::from_qualified_name)
         else {
@@ -207,8 +203,11 @@ impl DiscoveryTools {
         let Some(record) = record else {
             return Err(unavailable_tool());
         };
-        let listed = self.catalog.listed_name(principal, &record).await;
-        Ok(structured(&InspectResponse::from_tool(record, listed)))
+        let builtin_names = self.catalog.builtin_real_names();
+        Ok(structured(&InspectResponse::from_tool(
+            record,
+            &builtin_names,
+        )))
     }
 }
 
@@ -506,18 +505,32 @@ struct ToolSummary {
 }
 
 /// The name `tools/list` shows for a tool: its shown name, or its dotted
-/// name when another tool shares the shown name.
-fn listed_name(tool: &CatalogTool, names: &ShownNames) -> String {
+/// name when that would not read back exactly.
+fn listed_name(tool: &CatalogTool) -> String {
     let real = tool.identity.qualified_name();
-    names.shown(&real).map(str::to_owned).unwrap_or(real)
+    waygate_mcp::client_tool_names::shown_name(&real).unwrap_or(real)
+}
+
+/// A tool's description as `tools/list` shows it: a built-in's description
+/// names other built-ins in their shown form.
+fn listed_description(tool: &CatalogTool, builtin_names: &[String]) -> Option<String> {
+    let description = tool.definition.description.as_deref()?;
+    Some(match tool.identity.source {
+        CatalogToolSource::Builtin(_) => {
+            waygate_mcp::client_tool_names::with_shown_builtin_names(description, builtin_names)
+        }
+        CatalogToolSource::Upstream(_) => description.to_owned(),
+    })
 }
 
 impl ToolSummary {
-    fn from_tool(tool: CatalogTool, names: &ShownNames) -> Self {
+    fn from_tool(tool: CatalogTool, builtin_names: &[String]) -> Self {
         Self {
-            name: listed_name(&tool, names),
+            name: listed_name(&tool),
             title: compact_optional(tool.definition.title.as_deref(), MAX_SUMMARY_TITLE_CHARS),
-            description: compact_tool_description(tool.definition.description.as_deref()),
+            description: compact_tool_description(
+                listed_description(&tool, builtin_names).as_deref(),
+            ),
         }
     }
 }
@@ -532,10 +545,12 @@ struct InspectResponse {
 }
 
 impl InspectResponse {
-    /// `listed` is the name `tools/list` shows for the tool.
-    fn from_tool(tool: CatalogTool, listed: String) -> Self {
+    fn from_tool(tool: CatalogTool, builtin_names: &[String]) -> Self {
+        let listed = listed_name(&tool);
+        let description = listed_description(&tool, builtin_names);
         let mut definition = tool.definition;
         definition.name = listed.clone().into();
+        definition.description = description.map(Into::into);
         Self {
             identity: ToolIdentity {
                 name: listed,
@@ -1269,8 +1284,7 @@ mod tests {
         )
         .expect("self-contained upstream schema is publishable");
 
-        let definition =
-            InspectResponse::from_tool(record.clone(), record.identity.qualified_name()).definition;
+        let definition = InspectResponse::from_tool(record.clone(), &[]).definition;
         assert!(waygate_mcp::tool_schema::inspector_portable_schema(
             &definition["inputSchema"]
         ));
@@ -1518,19 +1532,22 @@ mod tests {
             false,
         );
 
-        let exact = InspectResponse::from_tool(record.clone(), record.identity.qualified_name());
+        let exact = InspectResponse::from_tool(record.clone(), &[]);
         assert_eq!(
             exact.definition["description"],
             record.definition.description.as_deref().unwrap()
         );
-        let summary = ToolSummary::from_tool(record, &ShownNames::default());
+        let summary = ToolSummary::from_tool(record, &[]);
         assert!(!summary
             .description
             .as_deref()
             .unwrap()
             .contains("gateway-skills"));
         assert_eq!(
-            CatalogToolIdentity::from_qualified_name(&summary.name).map(|identity| identity.name),
+            waygate_mcp::client_tool_names::real_name(&summary.name)
+                .as_deref()
+                .and_then(CatalogToolIdentity::from_qualified_name)
+                .map(|identity| identity.name),
             Some(long_name)
         );
         assert_eq!(
@@ -1542,6 +1559,38 @@ mod tests {
             MAX_SUMMARY_DESCRIPTION_CHARS
         );
         assert!(validate_selector(&summary.name, "name").is_ok());
+    }
+
+    #[test]
+    fn built_in_descriptions_name_built_ins_as_tools_list_does() {
+        let tool = CatalogTool::builtin(
+            "gateway-test",
+            Tool::new(
+                "gateway-test.search",
+                "Then call gateway-test.inspect with a returned name.",
+                schema_obj(json!({"type": "object"})),
+            ),
+            RiskTier::Low,
+            false,
+            false,
+        );
+        let builtin_names = vec![
+            "gateway-test.search".to_owned(),
+            "gateway-test.inspect".to_owned(),
+        ];
+        let summary = ToolSummary::from_tool(tool.clone(), &builtin_names);
+        assert_eq!(summary.name, "gateway-test__search");
+        assert_eq!(
+            summary.description.as_deref(),
+            Some("Then call gateway-test__inspect with a returned name.")
+        );
+        let inspected =
+            serde_json::to_value(InspectResponse::from_tool(tool, &builtin_names)).unwrap();
+        assert_eq!(inspected["definition"]["name"], "gateway-test__search");
+        assert_eq!(
+            inspected["definition"]["description"],
+            "Then call gateway-test__inspect with a returned name."
+        );
     }
 
     #[test]
@@ -1569,14 +1618,9 @@ mod tests {
                 keys.sort();
                 keys
             };
-            let summary =
-                serde_json::to_value(ToolSummary::from_tool(tool.clone(), &ShownNames::default()))
-                    .unwrap();
-            let inspected = serde_json::to_value(InspectResponse::from_tool(
-                tool.clone(),
-                tool.identity.qualified_name(),
-            ))
-            .unwrap();
+            let summary = serde_json::to_value(ToolSummary::from_tool(tool.clone(), &[])).unwrap();
+            let inspected =
+                serde_json::to_value(InspectResponse::from_tool(tool.clone(), &[])).unwrap();
             assert_eq!(keys(summary), ["description", "name"]);
             assert_eq!(keys(inspected), ["definition", "identity"]);
         }

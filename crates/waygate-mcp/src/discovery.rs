@@ -290,69 +290,13 @@ impl AuthorizedCatalog {
         self.catalog.discovery_generation().await
     }
 
+    /// Real names of every built-in tool, so discovery can write them in
+    /// their shown form in built-in descriptions as `tools/list` does.
+    pub fn builtin_real_names(&self) -> Vec<String> {
+        crate::client_tool_names::builtin_real_names(&self.builtins.snapshot())
+    }
+
     /// Process-local authoritative catalog lookup-error generation.
-    /// Shown names for a caller's view, decided exactly as `tools/list`
-    /// decides them, so a name a discovery result reports is one a call
-    /// accepts.
-    pub async fn shown_names(
-        &self,
-        visible: &[CatalogTool],
-    ) -> crate::client_tool_names::ShownNames {
-        let builtins = self.builtins.snapshot();
-        let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
-        let real: Vec<String> = visible
-            .iter()
-            .map(|tool| tool.identity.qualified_name())
-            .collect();
-        crate::client_tool_names::ShownNames::new(real.iter().map(String::as_str), &sources)
-    }
-
-    /// The name `tools/list` shows `principal` for one tool, decided the way
-    /// the listing decides it from configured names and the caller's visible
-    /// tools of that tool's source only.
-    pub async fn listed_name(&self, principal: &Principal, tool: &CatalogTool) -> String {
-        let real = tool.identity.qualified_name();
-        let source = tool.identity.source.name();
-        let visible = match &tool.identity.source {
-            CatalogToolSource::Upstream(_) => {
-                self.visible_upstreams(Some(principal), CatalogChannel::Direct, Some(source))
-                    .await
-            }
-            CatalogToolSource::Builtin(_) => self
-                .visible_builtins(Some(principal))
-                .await
-                .into_iter()
-                .filter(|candidate| candidate.identity.source.name() == source)
-                .collect(),
-        };
-        let builtins = self.builtins.snapshot();
-        let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
-        let names: Vec<String> = visible
-            .iter()
-            .map(|candidate| candidate.identity.qualified_name())
-            .chain(std::iter::once(real.clone()))
-            .collect();
-        let shown =
-            crate::client_tool_names::ShownNames::new(names.iter().map(String::as_str), &sources)
-                .shown(&real)
-                .map(str::to_owned);
-        shown.unwrap_or(real)
-    }
-
-    /// The real name a tool name selects for `principal`: a dotted name as
-    /// given, or the one tool whose shown name it is.
-    pub async fn real_name(&self, principal: &Principal, name: &str) -> Option<String> {
-        let builtins = self.builtins.snapshot();
-        let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
-        let lookup = crate::client_tool_names::CatalogLookup {
-            builtins: &builtins,
-            catalog: self.catalog.as_ref(),
-            authz: self.authz.as_ref(),
-            principal: Some(principal),
-        };
-        crate::client_tool_names::real_name(name, &sources, &lookup).await
-    }
-
     pub fn discovery_error_generation(&self) -> u64 {
         self.catalog.discovery_error_generation()
     }
@@ -363,7 +307,7 @@ impl AuthorizedCatalog {
         channel: CatalogChannel,
         include_builtins: bool,
     ) -> Vec<CatalogTool> {
-        let mut out = self.visible_upstreams(principal, channel, None).await;
+        let mut out = self.visible_upstreams(principal, channel).await;
         if include_builtins && channel == CatalogChannel::Direct {
             out.extend(self.visible_builtins(principal).await);
         }
@@ -521,10 +465,8 @@ impl AuthorizedCatalog {
         &self,
         principal: Option<&Principal>,
         channel: CatalogChannel,
-        only: Option<&str>,
     ) -> Vec<CatalogTool> {
         let mut servers = self.catalog.list_servers().await;
-        servers.retain(|server| only.is_none_or(|only| server == only));
         servers.sort_unstable();
         let mut out = Vec::new();
         for server in servers {

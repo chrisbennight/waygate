@@ -31,7 +31,8 @@ fn every_builtin_tool_has_a_distinct_valid_shown_name() {
     tools.extend(crate::mcp_discovery::surface_catalog().definitions());
     let mut seen = std::collections::HashSet::new();
     for t in &tools {
-        let presented = waygate_mcp::client_tool_names::presented_name(&t.name);
+        let presented = waygate_mcp::client_tool_names::shown_name(&t.name)
+            .unwrap_or_else(|| panic!("{} has no shown name", t.name));
         assert!(
             !presented.is_empty()
                 && presented.len() <= 64

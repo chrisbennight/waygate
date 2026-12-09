@@ -1049,24 +1049,6 @@ impl GatewayServer {
         )
     }
 
-    /// The real name of the one tool whose shown name is `received`, or
-    /// `None` when no tool or more than one tool has that shown name.
-    async fn real_tool_name(
-        &self,
-        received: &str,
-        principal: Option<&Principal>,
-    ) -> Option<String> {
-        let sources =
-            crate::client_tool_names::sources(&self.builtins, self.catalog.as_ref()).await;
-        let lookup = crate::client_tool_names::CatalogLookup {
-            builtins: &self.builtins,
-            catalog: self.catalog.as_ref(),
-            authz: self.authz.as_ref(),
-            principal,
-        };
-        crate::client_tool_names::real_name(received, &sources, &lookup).await
-    }
-
     /// Final instructions: every built-in tool the text names is written in
     /// its shown form, so the instructions match the names the client
     /// registers, followed by the shown-name guidance.
@@ -1080,15 +1062,9 @@ impl GatewayServer {
     }
 
     /// Show every listed tool under its shown name, and write built-in tool
-    /// names in built-in descriptions in their shown form. A tool keeps its
-    /// dotted name when a call could not take its shown name back to it.
-    async fn present_shown_names(&self, visible: &mut [Tool]) {
-        let sources =
-            crate::client_tool_names::sources(&self.builtins, self.catalog.as_ref()).await;
-        let names = crate::client_tool_names::ShownNames::new(
-            visible.iter().map(|tool| tool.name.as_ref()),
-            &sources,
-        );
+    /// names in built-in descriptions in their shown form. A tool whose name
+    /// would not read back exactly keeps its dotted name.
+    fn present_shown_names(&self, visible: &mut [Tool]) {
         let builtin_names = crate::client_tool_names::builtin_real_names(&self.builtins);
         for tool in visible {
             if builtin_names.iter().any(|name| name == tool.name.as_ref()) {
@@ -1102,8 +1078,8 @@ impl GatewayServer {
                     );
                 }
             }
-            if let Some(shown) = names.shown(&tool.name) {
-                tool.name = shown.to_owned().into();
+            if let Some(shown) = crate::client_tool_names::shown_name(&tool.name) {
+                tool.name = shown.into();
             }
         }
     }
@@ -2785,7 +2761,7 @@ impl GatewayServer {
         if self.root_composition_active(client) {
             crate::client_schema::adapt_tools(&mut visible);
         }
-        self.present_shown_names(&mut visible).await;
+        self.present_shown_names(&mut visible);
         // Renaming can change where a tool sorts, so restore the name order
         // the client receives.
         if matches!(
@@ -4844,17 +4820,16 @@ impl ServerHandler for GatewayServer {
             tracing::Span::current().record("user.sub", tracing::field::display(&p.sub));
         }
         let client = self.client_context(&ctx);
-        // A client may call any tool by its shown name. Map it to the real
-        // name first so tasks, authorization, audit, routing and every
-        // refusal see exactly what the dotted call would. A name that matches
-        // no tool, or more than one, has no single dotted equivalent and gets
-        // the standard unavailable-tool answer, naming only what the client
-        // sent.
+        // A client may call any tool by its shown name. Read it back as the
+        // real name first so tasks, authorization, audit, routing and every
+        // refusal see exactly what the dotted call would. A name that is no
+        // tool's shown name gets the standard unavailable-tool answer, naming
+        // only what the client sent.
         let mut name_error = None;
         let mut mapped_from = None;
         if !crate::client_tool_names::is_real_name(&request.name) {
             let received = request.name.to_string();
-            match self.real_tool_name(&received, principal.as_ref()).await {
+            match crate::client_tool_names::real_name(&received) {
                 Some(name) => {
                     mapped_from = Some((received, name.clone()));
                     tracing::Span::current()

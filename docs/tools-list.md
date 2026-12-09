@@ -76,55 +76,36 @@ Every tool's real name is `<server>.<tool>`. MCP allows dots in tool names,
 but some clients and model APIs accept only names matching
 `^[a-zA-Z0-9_-]{1,64}$` and drop every tool whose name contains a dot. Google
 Antigravity is one of them. So `tools/list` shows every tool, built-in and
-upstream, under its shown name, `<server>__<tool>`, with every character
-outside letters, digits, `_` and `-` in either part replaced by `_`. For
-example, `codemode.search` becomes `codemode__search` and
-`garage.buckets.list` becomes `garage__buckets_list`. This applies to every
+upstream, under its shown name: the real name with every `.` written as `__`.
+For example, `codemode.search` becomes `codemode__search` and
+`garage.buckets.list` becomes `garage__buckets__list`. This applies to every
 client and both protocol generations, and needs no setting.
 
 Clients that build their own tool names from these, such as Claude Code,
 change once: a tool Claude Code showed as `mcp__<key>__garage_buckets_list` is
-now `mcp__<key>__garage__buckets_list`, so saved permission rules that name
+now `mcp__<key>__garage__buckets__list`, so saved permission rules that name
 gateway tools need updating. Another gateway that uses this one as an
 upstream classifies tools by exact name; after this gateway is upgraded,
 update that gateway's manifest classifications and any policies to the new
 names. Dotted calls keep working for both.
 
 `tools/call` accepts either the shown name or the dotted name, with no end
-date for the dotted form. The gateway maps a shown name back to the real
-dotted name before authorization, audit, tasks, or routing see the call, so
-Cedar policies (`Tool::"server.tool"`), API-key `allowed_tools`, and audit
-records keep using the real name and need no change. A call by a shown name
-gets exactly the response the dotted name gets, including any refusal, and a
-refusal names only the name the client sent.
+date for the dotted form. The gateway reads a shown name back as the real
+name, every `__` as `.`, before authorization, audit, tasks, or routing see
+the call, so Cedar policies (`Tool::"server.tool"`), API-key `allowed_tools`,
+and audit records keep using the real name and need no change. A call by a
+shown name gets exactly the response the dotted name gets, including any
+refusal, and a refusal names only the name the client sent.
 
-The server is everything before the first `__`. Upstream names may use only
+The mapping is exact in both directions and needs no catalog lookup, so a
+shown name always means the same single tool, whatever upstreams are
+configured, connected, or listing. To keep it exact, a tool is shown this way
+only when its real name reads back unchanged: it uses only letters, digits,
+`_`, `-` and `.`, contains no `__`, and has no `_` next to a `.`. Any other
+tool, such as `garage.a:b` or `garage._private`, is listed under its dotted
+name, which clients that reject dots will drop. Upstream names must use only
 letters, digits, `_` and `-`, must not contain `__`, and must not end with
-`_`; other names are refused at load. The server part of a shown name is
-therefore exactly one server's real name, and a shown name can only ever
-reach the server with exactly that name, whatever other upstreams are
-configured, connected, or listing tools.
-
-Within the server, a tool whose real name already uses only those characters
-is shown under that exact name, and a call by it goes to exactly that tool.
-Only a tool with other characters in its name, such as `buckets.list`, is
-looked up: the call reaches the one such tool whose shown form matches the
-rest of the name. If none matches, the server's catalog cannot be read, or the
-caller may not use the server, the call goes to that server under the rest of
-the name and gets that dotted call's answer, including a retryable outage
-error. A call by a shown name normally needs one single-tool catalog lookup;
-only tools with other characters need the server's catalog read.
-
-The gateway never guesses between tools. A tool with other characters in its
-name keeps its dotted name, and its shown name is not used for it, when
-another listed tool of the same server has the same shown form: `x.y` keeps
-its dotted name when `x_y` exists, and `a.b` and `a:b` both keep theirs. Each
-`tools/list` that withholds a shown name logs a warning naming the tools
-involved. These decisions use only the tools the caller can see, so a listing
-reveals nothing about hidden tools. In the rare case that a hidden tool of the
-same server shares a listed tool's shown form, a call by that shown name is
-refused or reaches the hidden tool and is refused there; the dotted name still
-works.
+`_`; other names are refused at load.
 
 The connection instructions and built-in tool descriptions write built-in tool
 names in their shown form.
