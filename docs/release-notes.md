@@ -3,7 +3,10 @@
 ## 3.2.0
 
 - Every client is now shown tool names without dots, so clients that reject
-  dots, such as Google Antigravity, can use every tool directly. A tool's shown
+  dots, such as Google Antigravity, can use gateway tools directly. They still
+  drop the few tools whose names keep their dots (see below) and any name
+  longer than their own limit, such as Antigravity's 64 characters including
+  its `mcp_<config key>_` prefix. A tool's shown
   name is its dotted name with each `.` written as `__`: `codemode.search` is
   shown as `codemode__search` and `garage.buckets.list` as
   `garage__buckets__list`. `tools/call` accepts either spelling and reads a
@@ -21,8 +24,10 @@
     startup logs a warning while it is set. Remove it, and update clients
     configured with its single-underscore names (`codemode_search`) to the new
     names (`codemode__search`).
-  - A gateway that uses this one as a Tier-C peer classifies tools by exact
-    name; update its manifest classifications and policies to the new names.
+  - Another gateway that uses this one as an upstream, whether as a Tier-C
+    peer or an ordinary upstream connection, classifies tools by exact name;
+    update its manifest classifications and policies to the new names, or
+    those tools drop out of its catalog.
   - During a rolling upgrade, replicas on an older release reject shown
     names; upgrade all replicas together if that matters.
 - The stateless early authorization check also recognizes shown names.
