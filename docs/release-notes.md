@@ -1,19 +1,23 @@
 # Release notes
 
-## 3.2.0
+## 4.0.0
+
+This is a major release because tool names change for every client and the
+3.1.5 single-underscore built-in names are no longer accepted; dotted names
+keep working.
 
 - Every client is now shown tool names without dots, so clients that reject
   dots, such as Google Antigravity, can use gateway tools directly. They still
   drop the few tools whose names keep their dots (see below) and any name
   longer than their own limit, such as Antigravity's 64 characters including
-  its `mcp_<config key>_` prefix. A tool's shown
-  name is its dotted name with each `.` written as `__`: `codemode.search` is
-  shown as `codemode__search` and `garage.buckets.list` as
-  `garage__buckets__list`. `tools/call` accepts either spelling and reads a
+  its `mcp_<config key>_` prefix. A tool's shown name is its dotted name with
+  each `.` written as `__`: `codemode.search` is shown as `codemode__search`
+  and `garage.buckets.list` as `garage__buckets__list`. `tools/call` accepts either spelling and reads a
   shown name back exactly, so authorization, policies, API-key allowlists,
   audit and routing keep using the dotted name. A tool whose name would not
-  read back exactly keeps its dotted name. Discovery results, connection
-  instructions and built-in descriptions use the shown names. See
+  read back exactly keeps its dotted name. `gateway-discovery` results,
+  connection instructions and built-in descriptions use the shown names; Code
+  Mode search, describe and programs keep dotted names. See
   [clients that reject dots in tool names](tools-list.md#clients-that-reject-dots-in-tool-names).
 - Upgrade actions:
   - Tool names change for every client. Claude Code shows a tool as, for
@@ -28,8 +32,9 @@
     that setting if it should list upstream tools directly.
   - Another gateway that uses this one as an upstream, whether as a Tier-C
     peer or an ordinary upstream connection, classifies tools by exact name;
-    update its manifest classifications and policies to the new names, or
-    those tools drop out of its catalog. Where it pins tool contracts by
+    update its manifest classifications, `long_running_tools` entries,
+    API-key `allowed_tools` entries and policies to the new names, or those
+    tools drop out of its catalog or stay denied. Where it pins tool contracts by
     behavior hash (`mcp_annotations`), the name is part of the hashed contract,
     so approve the renamed tools again. It lists them under dotted names such
     as `<peer>.garage__buckets__list`, which clients that reject dots drop.
