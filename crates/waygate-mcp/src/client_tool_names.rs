@@ -4,28 +4,28 @@
 //! upstream server or a built-in namespace. MCP allows `.` in tool names, but
 //! several clients and model APIs accept only `^[a-zA-Z0-9_-]{1,64}$` and drop
 //! every tool whose name contains a dot. `tools/list` therefore shows each
-//! tool under its shown name: the real name with every character outside
-//! `[A-Za-z0-9_-]` replaced by `_`. `tools/call` maps a shown name back to the
+//! tool as `<source>__<tool>`, with every character outside `[A-Za-z0-9_-]`
+//! in either part replaced by `_`. `tools/call` maps a shown name back to the
 //! one real name it stands for before anything else sees the request, so
 //! catalog identity, authorization, policy, audit, tasks and routing keep
 //! using the real name.
 //!
-//! Server names may contain `_`, so a shown name cannot be split to find its
-//! source. It belongs to the one configured source whose shown name it begins
-//! with, followed by `_`; a shown name that more than one configured source
-//! could begin is refused. That choice depends only on configured names,
-//! never on which upstreams are connected or what they currently list, and a
-//! configuration change can only make a shown name refused, never move it to
-//! another source. Built-in namespaces are reserved against upstream names
-//! that could begin their shown names. Within the source, the call reaches
-//! the one tool whose shown name matches; two tools of one source with the
-//! same shown name are never guessed between. When the source's catalog
-//! cannot be read or lists no match, the call goes to that source under the
-//! rest of the name, so it gets exactly the answer the dotted call would.
+//! The source is everything before the first `__`. Manifest validation
+//! refuses upstream names whose shown form contains `__` or ends with `_`,
+//! and built-in namespaces have neither, so that split is exact and never
+//! depends on which upstreams are configured, connected or listing tools. A
+//! shown name can therefore never reach another source. Two sources with the
+//! same shown form (such as `a b` and `a_b`) are never guessed between.
 //!
-//! A listed tool keeps its dotted name when its shown name could begin with
-//! more than one source or when another listed tool of its source shares it,
-//! so every shown name listed is one a call accepts. Both decisions use only
+//! Within the source the call reaches the one tool whose shown form matches;
+//! two tools of one source with the same shown form are never guessed
+//! between. When the source's catalog cannot be read, lists no match, or is
+//! one the caller may not use, the call goes to that source under the rest of
+//! the name, so it gets exactly the answer that dotted call would.
+//!
+//! A listed tool keeps its dotted name when another source has the same shown
+//! form or another listed tool of its source shares its shown name, so every
+//! shown name listed is one a call accepts. Those decisions use only
 //! configured names and the caller's own view, so a listing reveals nothing
 //! about tools the caller cannot see and reads no extra catalog state.
 
@@ -33,10 +33,13 @@ use std::collections::{BTreeMap, HashMap};
 
 pub use waygate_core::shown_tool_name as presented_name;
 
+/// What separates the source from the tool in a shown name.
+pub const SEPARATOR: &str = "__";
+
 /// Initialize and discover instructions explaining shown names.
-pub const GUIDANCE: &str = "Tool names in tools/list use `_` in place of `.` and of any other \
-     character outside letters, digits, `_` and `-`, for example `codemode_search`; tools/call \
-     accepts either that name or the dotted `<server>.<tool>` name.";
+pub const GUIDANCE: &str = "Tool names in tools/list are `<server>__<tool>`, with `_` in place of \
+     any character outside letters, digits, `_` and `-`, for example `codemode__search`; \
+     tools/call accepts either that name or the dotted `<server>.<tool>` name.";
 
 /// Whether `name` is a real dotted name rather than a shown name. Every real
 /// name contains a dot and no shown name does.
@@ -44,41 +47,59 @@ pub fn is_real_name(name: &str) -> bool {
     name.contains('.')
 }
 
-/// The source a shown name belongs to: the one of `sources` whose shown name
-/// followed by `_` begins `received`. `None` when no source or more than one
-/// distinct source does.
-pub fn source_for<'a, I>(received: &str, sources: I) -> Option<&'a str>
+/// The name a client is shown for real name `real`: `<source>__<tool>`.
+pub fn shown_name(real: &str) -> String {
+    match real.split_once('.') {
+        Some((source, tool)) => format!(
+            "{}{SEPARATOR}{}",
+            presented_name(source),
+            presented_name(tool)
+        ),
+        None => presented_name(real),
+    }
+}
+
+/// The shown source and shown tool parts of a shown name, split at its first
+/// `__`, or `None` when either part is empty.
+pub fn split_shown(received: &str) -> Option<(&str, &str)> {
+    received
+        .split_once(SEPARATOR)
+        .filter(|(source, tool)| !source.is_empty() && !tool.is_empty())
+}
+
+/// The one of `sources` whose shown form is `shown_source`, or `None` when no
+/// source or more than one distinct source has it.
+pub fn source_for<'a, I>(shown_source: &str, sources: I) -> Option<&'a str>
 where
     I: IntoIterator<Item = &'a str>,
 {
-    let mut matches = sources.into_iter().filter(|source| {
-        received
-            .strip_prefix(presented_name(source).as_str())
-            .is_some_and(|rest| rest.len() > 1 && rest.starts_with('_'))
-    });
+    let mut matches = sources
+        .into_iter()
+        .filter(|source| presented_name(source) == shown_source);
     let first = matches.next()?;
     matches.all(|other| other == first).then_some(first)
 }
 
-/// The one tool among `tools` whose shown name is `received`, or `None` when
-/// no tool or more than one distinct tool has it.
-pub fn unique_match<'a, I>(received: &str, tools: I) -> Option<&'a str>
+/// The one tool among `tools` whose shown form is `shown_tool`, or `None`
+/// when no tool or more than one distinct tool has it.
+pub fn unique_match<'a, I>(shown_tool: &str, tools: I) -> Option<&'a str>
 where
     I: IntoIterator<Item = &'a str>,
 {
     let mut matches = tools
         .into_iter()
-        .filter(|tool| presented_name(tool) == received);
+        .filter(|tool| presented_name(tool) == shown_tool);
     let first = matches.next()?;
     matches.all(|other| other == first).then_some(first)
 }
 
 /// The real name `received` selects: a dotted name as given, or a name in the
-/// one source it belongs to. Within the source it is the one tool whose shown
-/// name is `received`. When `tools_of` cannot read the source (`None`) or
-/// lists no such tool, it is the rest of the name in that source, so the call
-/// gets the same answer as that dotted call. `None` when no single source
-/// owns the name or two of its tools share it.
+/// one source its shown source part names. Within the source it is the one
+/// tool whose shown form is the rest of the name. When `tools_of` gives no
+/// tools (`None`: unreadable, or a source the caller may not use) or none
+/// matches, it is the rest of the name in that source, so the call gets the
+/// same answer as that dotted call. `None` when no single source has the
+/// shown source part or two of its tools share the rest.
 pub async fn real_name<'s, F, Fut>(
     received: &str,
     sources: &'s [String],
@@ -91,14 +112,21 @@ where
     if is_real_name(received) {
         return Some(received.to_owned());
     }
-    let source = source_for(received, sources.iter().map(String::as_str))?;
-    let rest = &received[presented_name(source).len() + 1..];
+    let (shown_source, rest) = split_shown(received)?;
+    let source = source_for(shown_source, sources.iter().map(String::as_str))?;
     let tools = tools_of(source).await.unwrap_or_default();
-    let mut matches = tools.iter().filter(|tool| presented_name(tool) == rest);
-    let tool = match (matches.next(), matches.next()) {
-        (Some(tool), None) => tool.as_str(),
-        (Some(_), Some(_)) => return None,
-        (None, _) => rest,
+    // A catalog may repeat one tool's row; only distinct names can clash.
+    let mut matches = tools
+        .iter()
+        .filter(|tool| presented_name(tool) == rest)
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    matches.sort_unstable();
+    matches.dedup();
+    let tool = match matches.as_slice() {
+        [tool] => *tool,
+        [] => rest,
+        _ => return None,
     };
     Some(format!("{source}.{tool}"))
 }
@@ -197,7 +225,7 @@ pub fn with_shown_builtin_names(text: &str, builtin_names: &[String]) -> String 
     names.sort_unstable_by_key(|name| std::cmp::Reverse(name.len()));
     let mut text = text.to_owned();
     for name in names {
-        text = text.replace(name.as_str(), &presented_name(name));
+        text = text.replace(name.as_str(), &shown_name(name));
     }
     text
 }
@@ -221,7 +249,7 @@ impl ShownNames {
             if !is_real_name(real) {
                 continue;
             }
-            let entry = by_shown.entry(presented_name(real)).or_default();
+            let entry = by_shown.entry(shown_name(real)).or_default();
             if !entry.contains(&real) {
                 entry.push(real);
             }
@@ -239,12 +267,13 @@ impl ShownNames {
             }
             let real = owners[0];
             let source = real.split_once('.').map_or(real, |(source, _)| source);
-            if source_for(&name, sources.iter().map(String::as_str)) != Some(source) {
+            let shown_source = split_shown(&name).map_or("", |(source, _)| source);
+            if source_for(shown_source, sources.iter().map(String::as_str)) != Some(source) {
                 tracing::warn!(
                     shown_name = %name,
                     tool = %real,
-                    "tool is listed under its dotted name only because its shown name could \
-                     begin with more than one server; rename a server to give it a distinct name"
+                    "tool is listed under its dotted name only because another server has the \
+                     same shown name; rename a server to give each a distinct name"
                 );
                 continue;
             }
@@ -269,36 +298,54 @@ mod tests {
     }
 
     #[test]
-    fn presented_names_replace_every_disallowed_character() {
-        assert_eq!(presented_name("codemode.search"), "codemode_search");
-        assert_eq!(presented_name("gateway-skills.load"), "gateway-skills_load");
-        assert_eq!(presented_name("garage.buckets.list"), "garage_buckets_list");
-        assert_eq!(presented_name("my server.a/b:c é"), "my_server_a_b_c__");
+    fn shown_names_separate_source_and_tool_with_a_double_underscore() {
+        assert_eq!(shown_name("codemode.search"), "codemode__search");
+        assert_eq!(shown_name("gateway-skills.load"), "gateway-skills__load");
+        assert_eq!(shown_name("garage.buckets.list"), "garage__buckets_list");
+        assert_eq!(
+            shown_name("home_assistant.get_state"),
+            "home_assistant__get_state"
+        );
+        assert_eq!(shown_name("my server.a/b:c é"), "my_server__a_b_c__");
+        assert_eq!(presented_name("a.b c"), "a_b_c");
     }
 
     #[test]
     fn real_names_are_recognized_by_their_dot() {
         assert!(is_real_name("garage.buckets_list"));
-        assert!(!is_real_name("garage_buckets_list"));
+        assert!(!is_real_name("garage__buckets_list"));
     }
 
     #[test]
-    fn a_shown_name_belongs_to_exactly_one_configured_source() {
-        let sources = ["home_assistant", "home_assistant_parents", "garage"];
-        assert_eq!(source_for("garage_buckets_list", sources), Some("garage"));
+    fn the_source_is_everything_before_the_first_double_underscore() {
         assert_eq!(
-            source_for("home_assistant_get_state", sources),
+            split_shown("home_assistant_parents__get_state"),
+            Some(("home_assistant_parents", "get_state"))
+        );
+        assert_eq!(split_shown("garage__a__b"), Some(("garage", "a__b")));
+        assert_eq!(
+            split_shown("garage___private"),
+            Some(("garage", "_private"))
+        );
+        assert_eq!(split_shown("garage_buckets"), None);
+        assert_eq!(split_shown("__tool"), None);
+        assert_eq!(split_shown("garage__"), None);
+    }
+
+    #[test]
+    fn sources_with_the_same_shown_form_are_never_guessed_between() {
+        let sources = ["home_assistant", "home_assistant_parents", "garage"];
+        assert_eq!(
+            source_for("home_assistant_parents", sources),
+            Some("home_assistant_parents")
+        );
+        assert_eq!(
+            source_for("home_assistant", sources),
             Some("home_assistant")
         );
-        // Both `home_assistant` and `home_assistant_parents` could begin it.
-        assert_eq!(
-            source_for("home_assistant_parents_get_state", sources),
-            None
-        );
-        assert_eq!(source_for("garagebuckets", sources), None);
-        assert_eq!(source_for("garage_", sources), None);
-        // Two servers with the same shown name.
-        assert_eq!(source_for("a_b_tool", ["a b", "a_b"]), None);
+        assert_eq!(source_for("home", sources), None);
+        assert_eq!(source_for("a_b", ["a b", "a_b"]), None);
+        assert_eq!(source_for("a_b", ["a b"]), Some("a b"));
     }
 
     #[test]
@@ -309,11 +356,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_shown_name_maps_only_within_its_own_source() {
+    async fn a_shown_name_maps_only_within_the_source_it_names() {
         let sources = owned(&["garage", "docs", "docs_archive"]);
         let tools = |source: &str| {
             let tools = match source {
-                "garage" => Some(owned(&["buckets.list", "x.y", "x_y"])),
+                "garage" => Some(owned(&["buckets.list", "buckets.list", "x.y", "x_y"])),
                 "docs" => Some(owned(&["archive_delete"])),
                 "docs_archive" => Some(owned(&["delete"])),
                 _ => None,
@@ -321,7 +368,7 @@ mod tests {
             async move { tools }
         };
         assert_eq!(
-            real_name("garage_buckets_list", &sources, tools)
+            real_name("garage__buckets_list", &sources, tools)
                 .await
                 .as_deref(),
             Some("garage.buckets.list")
@@ -332,58 +379,85 @@ mod tests {
                 .as_deref(),
             Some("garage.anything")
         );
-        assert_eq!(real_name("garage_x_y", &sources, tools).await, None);
-        // `docs_archive` was added next to `docs`: the name could begin with
-        // either, so it is refused rather than moved to the new server.
+        assert_eq!(real_name("garage__x_y", &sources, tools).await, None);
+        // `docs` and `docs_archive` are told apart by the separator, so
+        // adding or removing one never moves the other's names.
         assert_eq!(
-            real_name("docs_archive_delete", &sources, tools).await,
+            real_name("docs__archive_delete", &sources, tools)
+                .await
+                .as_deref(),
+            Some("docs.archive_delete")
+        );
+        assert_eq!(
+            real_name("docs_archive__delete", &sources, tools)
+                .await
+                .as_deref(),
+            Some("docs_archive.delete")
+        );
+        let without_docs = owned(&["garage", "docs_archive"]);
+        assert_eq!(
+            real_name("docs__archive_delete", &without_docs, tools).await,
             None
         );
-        // No configured source owns it.
-        assert_eq!(real_name("unknown_tool", &sources, tools).await, None);
-        // A source that cannot be read, or lists nothing right now, is still
-        // the only place the name can go: the call is forwarded there under
-        // the rest of the name and gets that dotted call's answer.
+        // No configured source, or no separator.
+        assert_eq!(real_name("unknown__tool", &sources, tools).await, None);
+        assert_eq!(
+            real_name("garage_buckets_list", &sources, tools).await,
+            None
+        );
+        // A source that cannot be read, may not be used, or lists nothing
+        // right now is still the only place the name can go: the call is
+        // forwarded there under the rest of the name and gets that dotted
+        // call's answer.
         let unreadable = |_: &str| async { None };
         assert_eq!(
-            real_name("garage_buckets_list", &sources, unreadable)
+            real_name("garage__buckets_list", &sources, unreadable)
                 .await
                 .as_deref(),
             Some("garage.buckets_list")
         );
         let empty = |_: &str| async { Some(Vec::new()) };
         assert_eq!(
-            real_name("garage_ping", &sources, empty).await.as_deref(),
+            real_name("garage__ping", &sources, empty).await.as_deref(),
             Some("garage.ping")
         );
     }
 
     #[test]
     fn listings_keep_dotted_names_that_a_call_could_not_take_back() {
-        let sources = owned(&["garage", "home_assistant", "home_assistant_parents"]);
+        let sources = owned(&[
+            "garage",
+            "home_assistant",
+            "home_assistant_parents",
+            "a b",
+            "a_b",
+        ]);
         let names = ShownNames::new(
             [
                 "garage.buckets.list",
                 "garage.x.y",
                 "garage.x_y",
-                "home_assistant.parents_ha_get_state",
+                "home_assistant.parents_get_state",
                 "home_assistant_parents.get_state",
-                "home_assistant.get_state",
+                "a b.tool",
             ],
             &sources,
         );
         assert_eq!(
             names.shown("garage.buckets.list"),
-            Some("garage_buckets_list")
+            Some("garage__buckets_list")
         );
         assert_eq!(names.shown("garage.x.y"), None);
         assert_eq!(names.shown("garage.x_y"), None);
-        assert_eq!(names.shown("home_assistant.parents_ha_get_state"), None);
-        assert_eq!(names.shown("home_assistant_parents.get_state"), None);
         assert_eq!(
-            names.shown("home_assistant.get_state"),
-            Some("home_assistant_get_state")
+            names.shown("home_assistant.parents_get_state"),
+            Some("home_assistant__parents_get_state")
         );
+        assert_eq!(
+            names.shown("home_assistant_parents.get_state"),
+            Some("home_assistant_parents__get_state")
+        );
+        assert_eq!(names.shown("a b.tool"), None);
         assert_eq!(names.shown("unlisted.tool"), None);
     }
 
@@ -392,7 +466,7 @@ mod tests {
         let names = owned(&["codemode.search", "codemode.search_all"]);
         assert_eq!(
             with_shown_builtin_names("use codemode.search_all or codemode.search.", &names),
-            "use codemode_search_all or codemode_search."
+            "use codemode__search_all or codemode__search."
         );
     }
 
@@ -424,7 +498,7 @@ mod tests {
         });
         let logged = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
         assert_eq!(logged.lines().count(), 1, "{logged}");
-        for expected in ["WARN", "a_x_y", "a.x.y", "a.x_y"] {
+        for expected in ["WARN", "a__x_y", "a.x.y", "a.x_y"] {
             assert!(logged.contains(expected), "{expected} missing: {logged}");
         }
         assert!(!logged.contains("garage"), "{logged}");

@@ -689,12 +689,10 @@ This document covers:
 An upstream `name` cannot contain `.`. Downstream MCP calls use the public
 `<server>.<tool>` form and route by the first dot; tool names may contain dots,
 so reserving dots out of the server component is what makes every dotted
-identity round-trip to exactly one upstream tool. Shown names without dots
-are mapped back to the one configured server name they begin with, then to that
-server's one matching tool, never by splitting; a shown name that more than one
-server could begin is refused. An upstream whose shown
-name equals a built-in namespace's, or begins with it followed by `_`, is
-refused for the same reason as the dotted collisions above; see
+identity round-trip to exactly one upstream tool. Clients are shown
+`<server>__<tool>` and calls split a shown name at its first `__`, so an
+upstream whose shown name contains `__` or ends with `_` is refused, as is one
+whose shown name equals a built-in namespace's; see
 [clients that reject dots in tool names](../tools-list.md#clients-that-reject-dots-in-tool-names).
 
 `validate_manifest_invariants` refuses an upstream whose `name` collides with

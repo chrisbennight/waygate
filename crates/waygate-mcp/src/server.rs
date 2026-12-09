@@ -1061,13 +1061,25 @@ impl GatewayServer {
         let tenant = principal
             .map(|principal| principal.tenant.as_str())
             .unwrap_or(waygate_core::TenantId::DEFAULT);
-        crate::client_tool_names::real_name(received, &sources, |source| {
+        crate::client_tool_names::real_name(received, &sources, |source| async move {
+            // A server the caller may not use is not read: the call goes on
+            // under the rest of the name and gets the dotted call's refusal.
+            if let Some(principal) = principal {
+                let is_builtin = self.builtins.iter().any(|b| b.namespace() == source);
+                if !is_builtin
+                    && (crate::authz::profile_blocks_server(principal, source)
+                        || !self.authz.may_discover_server(principal, source).await)
+                {
+                    return None;
+                }
+            }
             crate::client_tool_names::source_tools(
                 &self.builtins,
                 self.catalog.as_ref(),
                 tenant,
                 source,
             )
+            .await
         })
         .await
     }
@@ -6340,20 +6352,20 @@ mod shown_name_refusal_tests {
     fn a_refusal_names_only_what_the_client_sent() {
         let refused = name_refusal_as_sent(
             tool_unavailable_error("garage.buckets.list", "trace"),
-            "garage_buckets_list",
+            "garage__buckets_list",
             "garage.buckets.list",
         );
         assert_eq!(
             refused.data.as_ref().unwrap()["tool"],
-            "garage_buckets_list"
+            "garage__buckets_list"
         );
         assert!(!refused.message.contains("garage.buckets.list"));
-        assert!(refused.message.contains("garage_buckets_list"));
+        assert!(refused.message.contains("garage__buckets_list"));
 
         // An error about something else is left alone.
         let other = name_refusal_as_sent(
             McpError::invalid_params("bad arguments", Some(serde_json::json!({"tool": "x.y"}))),
-            "garage_buckets_list",
+            "garage__buckets_list",
             "garage.buckets.list",
         );
         assert_eq!(other.data.as_ref().unwrap()["tool"], "x.y");

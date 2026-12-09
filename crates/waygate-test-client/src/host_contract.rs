@@ -38,14 +38,15 @@ pub async fn run(ctx: &Context, args: HostContractArgs) -> Result<()> {
             .list_tools(Default::default())
             .await
             .context("list standard MCP tools")?;
-        let listed_name = require_listed_tool(&listed.tools, &args.tool)?;
+        require_listed_tool(&listed.tools, &args.tool)?;
 
-        // Call the tool by the name the catalog lists, as a host would.
-        let params = CallToolRequestParams::new(listed_name.clone()).with_arguments(arguments);
+        // Call by the exact dotted name, so a different tool that shares the
+        // listed name can never answer for the requested one.
+        let params = CallToolRequestParams::new(args.tool.clone()).with_arguments(arguments);
         let result = client
             .call_tool(params)
             .await
-            .with_context(|| format!("directly call {listed_name}"))?;
+            .with_context(|| format!("directly call {}", args.tool))?;
         if result.is_error.unwrap_or(false) {
             anyhow::bail!("direct tool call returned isError=true");
         }
@@ -97,21 +98,10 @@ fn parse_arguments(raw: &str) -> Result<Map<String, Value>> {
     }
 }
 
-/// The name under which `tools/list` lists the dotted tool `name`: the
-/// gateway shows tools with every character outside `[A-Za-z0-9_-]` replaced
-/// by `_`, and lists a tool under its dotted name when that shown name is
-/// not available.
+/// The name under which `tools/list` lists the dotted tool `name`, either
+/// its shown name or the dotted name itself.
 fn require_listed_tool(tools: &[Tool], name: &str) -> Result<String> {
-    let shown: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
+    let shown = crate::gateway::shown_tool_name(name);
     tools
         .iter()
         .map(|tool| tool.name.as_ref())
@@ -163,10 +153,10 @@ mod tests {
 
     #[test]
     fn proof_requires_exact_standard_catalog_membership() {
-        let tools = vec![tool("modern-smoke_ping"), tool("other.x_y")];
+        let tools = vec![tool("modern-smoke__ping"), tool("other.x_y")];
         assert_eq!(
             require_listed_tool(&tools, "modern-smoke.ping").unwrap(),
-            "modern-smoke_ping"
+            "modern-smoke__ping"
         );
         assert_eq!(
             require_listed_tool(&tools, "other.x_y").unwrap(),

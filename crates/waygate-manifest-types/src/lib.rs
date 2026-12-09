@@ -1055,15 +1055,10 @@ fn validate_resource_claim_set(
     Ok(())
 }
 
-/// Whether an upstream named `name` would shadow built-in `namespace` in the
-/// names clients are shown: its shown name equals the namespace's, or begins
-/// with it followed by `_`.
+/// Whether an upstream named `name` would be shown to clients under built-in
+/// `namespace`'s name.
 fn shown_name_reaches_builtin(name: &str, namespace: &str) -> bool {
-    let shown = waygate_core::shown_tool_name(name);
-    let namespace = waygate_core::shown_tool_name(namespace);
-    shown
-        .strip_prefix(namespace.as_str())
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+    waygate_core::shown_tool_name(name) == waygate_core::shown_tool_name(namespace)
 }
 
 /// Map an upstream `name` to its canonical manifest filename
@@ -1907,10 +1902,9 @@ pub fn validate_manifest_invariants(m: &UpstreamManifest) -> Result<(), Upstream
                 || m.name
                     .strip_prefix(*reserved)
                     .is_some_and(|rest| rest.starts_with('.'))
-                // Clients are shown names with `_` in place of `.`, and a
-                // shown name that more than one source could begin is
-                // refused, so an upstream must not begin a built-in's shown
-                // name either.
+                // Clients are shown `<source>__<tool>` with other characters
+                // replaced by `_`, so an upstream must not be shown under a
+                // built-in's name either.
                 || shown_name_reaches_builtin(&m.name, reserved)
         })
     {
@@ -1930,6 +1924,18 @@ pub fn validate_manifest_invariants(m: &UpstreamManifest) -> Result<(), Upstream
         return Err(UpstreamError::InvalidManifest(format!(
             "upstream name `{}` contains `.`; server names cannot contain dots because MCP tool \
              calls use `<server>.<tool>` qualification",
+            m.name,
+        )));
+    }
+    // Clients are shown tool names as `<server>__<tool>` and calls are routed
+    // by splitting a shown name at its first `__`. A server whose shown name
+    // contained `__` or ended with `_` would make that split land inside the
+    // server name, so a shown name could select another server.
+    let shown = waygate_core::shown_tool_name(&m.name);
+    if shown.contains("__") || shown.ends_with('_') {
+        return Err(UpstreamError::InvalidManifest(format!(
+            "upstream name `{}` is shown to clients as `{shown}`, which contains `__` or ends \
+             with `_`; tool names are shown as `<server>__<tool>`, so rename the upstream",
             m.name,
         )));
     }
@@ -3482,12 +3488,7 @@ tools:
         // tool call before the `<server>.<tool>` split) — the second case
         // is exercised below.
         for reserved in waygate_core::RESERVED_BUILTIN_NAMESPACES {
-            for bad in [
-                (*reserved).to_owned(),
-                format!("{reserved}.foo"),
-                format!("{reserved}_foo"),
-                format!("{reserved} foo"),
-            ] {
+            for bad in [(*reserved).to_owned(), format!("{reserved}.foo")] {
                 let mut m = base_manifest();
                 m.name = bad.clone();
                 match validate_manifest_invariants(&m) {
@@ -3510,6 +3511,35 @@ tools:
         }
         // A normal name still validates.
         assert!(validate_manifest_invariants(&base_manifest()).is_ok());
+    }
+
+    #[test]
+    fn validate_refuses_server_names_that_would_split_a_shown_tool_name_wrongly() {
+        for bad in [
+            "alpha__beta",
+            "alpha_",
+            "alpha _beta",
+            "alpha:",
+            "gateway-admin",
+        ] {
+            let mut manifest = base_manifest();
+            manifest.name = bad.to_owned();
+            assert!(
+                matches!(
+                    validate_manifest_invariants(&manifest),
+                    Err(UpstreamError::InvalidManifest(_))
+                ),
+                "`{bad}` must be refused"
+            );
+        }
+        for good in ["alpha_beta", "alpha-beta_gamma", "home_assistant_parents"] {
+            let mut manifest = base_manifest();
+            manifest.name = good.to_owned();
+            assert!(
+                validate_manifest_invariants(&manifest).is_ok(),
+                "`{good}` must be accepted"
+            );
+        }
     }
 
     #[test]

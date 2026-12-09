@@ -66,12 +66,15 @@ def main():
         if not cursor:
             break
         params = {"cursor": cursor}
-    require("demo.greet" in names, "The demo upstream is not discoverable")
-    require("demo.restricted" not in names, "The forbidden tool was exposed")
+    require("demo__greet" in names, "The demo upstream is not discoverable")
+    require(
+        not {"demo.restricted", "demo__restricted"} & names,
+        "The forbidden tool was exposed",
+    )
     print("PASS: discovery exposes the permitted demo tool")
 
     result = call(args.gateway, "tools/call", {
-        "name": "demo.greet", "arguments": {"name": "world"},
+        "name": "demo__greet", "arguments": {"name": "world"},
     }, token)["result"]
     require(not result.get("isError"), "The permitted tool returned an error")
     expected = "Hello, world! Your request passed through the gateway."

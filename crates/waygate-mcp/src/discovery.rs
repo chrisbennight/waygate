@@ -307,36 +307,36 @@ impl AuthorizedCatalog {
         crate::client_tool_names::ShownNames::new(real.iter().map(String::as_str), &sources)
     }
 
-    /// The name `tools/list` would show `principal` for one tool, read from
-    /// configured names and that tool's own source only: its shown name when
-    /// exactly one source could begin it and no other tool of the source
-    /// shares it, otherwise its dotted name.
+    /// The name `tools/list` shows `principal` for one tool, decided the way
+    /// the listing decides it from configured names and the caller's visible
+    /// tools of that tool's source only.
     pub async fn listed_name(&self, principal: &Principal, tool: &CatalogTool) -> String {
         let real = tool.identity.qualified_name();
+        let source = tool.identity.source.name();
+        let visible = match &tool.identity.source {
+            CatalogToolSource::Upstream(_) => {
+                self.visible_upstreams(Some(principal), CatalogChannel::Direct, Some(source))
+                    .await
+            }
+            CatalogToolSource::Builtin(_) => self
+                .visible_builtins(Some(principal))
+                .await
+                .into_iter()
+                .filter(|candidate| candidate.identity.source.name() == source)
+                .collect(),
+        };
         let builtins = self.builtins.snapshot();
         let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
-        let shown = crate::client_tool_names::presented_name(&real);
-        let source = tool.identity.source.name();
-        if crate::client_tool_names::source_for(&shown, sources.iter().map(String::as_str))
-            != Some(source)
-        {
-            return real;
-        }
-        let Some(tools) = crate::client_tool_names::source_tools(
-            &builtins,
-            self.catalog.as_ref(),
-            principal.tenant.as_str(),
-            source,
-        )
-        .await
-        else {
-            return real;
-        };
-        let rest = &shown[crate::client_tool_names::presented_name(source).len() + 1..];
-        match crate::client_tool_names::unique_match(rest, tools.iter().map(String::as_str)) {
-            Some(name) if name == tool.identity.name => shown,
-            _ => real,
-        }
+        let names: Vec<String> = visible
+            .iter()
+            .map(|candidate| candidate.identity.qualified_name())
+            .chain(std::iter::once(real.clone()))
+            .collect();
+        let shown =
+            crate::client_tool_names::ShownNames::new(names.iter().map(String::as_str), &sources)
+                .shown(&real)
+                .map(str::to_owned);
+        shown.unwrap_or(real)
     }
 
     /// The real name a tool name selects for `principal`: a dotted name as
@@ -344,13 +344,24 @@ impl AuthorizedCatalog {
     pub async fn real_name(&self, principal: &Principal, name: &str) -> Option<String> {
         let builtins = self.builtins.snapshot();
         let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
-        crate::client_tool_names::real_name(name, &sources, |source| {
+        let builtins_ref = &builtins;
+        crate::client_tool_names::real_name(name, &sources, |source| async move {
+            // A server the caller may not use is not read; inspection of the
+            // forwarded name then gives the dotted name's answer.
+            let is_builtin = builtins_ref.iter().any(|b| b.namespace() == source);
+            if !is_builtin
+                && (profile_blocks_server(principal, source)
+                    || !self.authz.may_discover_server(principal, source).await)
+            {
+                return None;
+            }
             crate::client_tool_names::source_tools(
-                &builtins,
+                builtins_ref,
                 self.catalog.as_ref(),
                 principal.tenant.as_str(),
                 source,
             )
+            .await
         })
         .await
     }
@@ -365,7 +376,7 @@ impl AuthorizedCatalog {
         channel: CatalogChannel,
         include_builtins: bool,
     ) -> Vec<CatalogTool> {
-        let mut out = self.visible_upstreams(principal, channel).await;
+        let mut out = self.visible_upstreams(principal, channel, None).await;
         if include_builtins && channel == CatalogChannel::Direct {
             out.extend(self.visible_builtins(principal).await);
         }
@@ -523,8 +534,10 @@ impl AuthorizedCatalog {
         &self,
         principal: Option<&Principal>,
         channel: CatalogChannel,
+        only: Option<&str>,
     ) -> Vec<CatalogTool> {
         let mut servers = self.catalog.list_servers().await;
+        servers.retain(|server| only.is_none_or(|only| server == only));
         servers.sort_unstable();
         let mut out = Vec::new();
         for server in servers {

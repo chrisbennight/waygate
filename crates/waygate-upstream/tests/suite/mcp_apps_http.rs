@@ -230,7 +230,7 @@ async fn an_app_tool_its_ui_resource_and_its_result_metadata_reach_the_client_un
         .as_array()
         .unwrap()
         .iter()
-        .find(|tool| tool["name"] == "demo-apps_show_chart")
+        .find(|tool| tool["name"] == "demo-apps__show_chart")
         .unwrap_or_else(|| panic!("{listed}"));
     assert_eq!(tool["_meta"], tool_meta(), "the tool names its app");
 
@@ -273,7 +273,7 @@ async fn an_app_resource_is_governed_like_any_other_resource() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|tool| tool["name"] == "demo-apps_show_chart"),
+            .any(|tool| tool["name"] == "demo-apps__show_chart"),
         "{listed}"
     );
     let refused = rpc(&gateway, "resources/read", json!({"uri": APP_URI})).await;

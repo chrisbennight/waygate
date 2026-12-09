@@ -122,6 +122,13 @@ following (mirrored, once each):
        pii: false
    ```
 
+   List each tool under the exact name the peer's `tools/list`
+   shows. A Waygate peer shows its tools as `<server>__<tool>`
+   (see [clients that reject dots in tool names](../tools-list.md#clients-that-reject-dots-in-tool-names)).
+   A peer upgraded from a release that showed dotted names
+   changes those names, so update these entries and any
+   policies that name them when the peer upgrades.
+
    `tier_c_peer:` and `exchange:` are mutually exclusive
    (both write `Authorization: Bearer` — see "Invariants"
    below). Same for `tier_c_peer:` and any `auth:` method that

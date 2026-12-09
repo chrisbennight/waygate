@@ -76,45 +76,42 @@ Every tool's real name is `<server>.<tool>`. MCP allows dots in tool names,
 but some clients and model APIs accept only names matching
 `^[a-zA-Z0-9_-]{1,64}$` and drop every tool whose name contains a dot. Google
 Antigravity is one of them. So `tools/list` shows every tool, built-in and
-upstream, under its shown name: the real name with every character outside
-letters, digits, `_` and `-` replaced by `_`. For example, `codemode.search`
-becomes `codemode_search` and `garage.buckets.list` becomes
-`garage_buckets_list`. This applies to every client and both protocol
-generations, and needs no setting. Clients that already replace dots
-themselves, such as Claude Code, VS Code and Codex, see the same names as
-before.
+upstream, under its shown name, `<server>__<tool>`, with every character
+outside letters, digits, `_` and `-` in either part replaced by `_`. For
+example, `codemode.search` becomes `codemode__search` and
+`garage.buckets.list` becomes `garage__buckets_list`. This applies to every
+client and both protocol generations, and needs no setting.
+
+Clients that build their own tool names from these, such as Claude Code,
+change once: a tool Claude Code showed as `mcp__<key>__garage_buckets_list` is
+now `mcp__<key>__garage__buckets_list`, so saved permission rules that name
+gateway tools need updating. Another gateway that uses this one as an
+upstream classifies tools by exact name; after this gateway is upgraded,
+update that gateway's manifest classifications and any policies to the new
+names. Dotted calls keep working for both.
 
 `tools/call` accepts either the shown name or the dotted name, with no end
 date for the dotted form. The gateway maps a shown name back to the real
 dotted name before authorization, audit, tasks, or routing see the call, so
 Cedar policies (`Tool::"server.tool"`), API-key `allowed_tools`, and audit
 records keep using the real name and need no change. A call by a shown name
-gets exactly the response the dotted name gets, including any refusal. A
-shown name that matches no tool gets the unavailable-tool error, naming only
-what the client sent.
+gets exactly the response the dotted name gets, including any refusal, and a
+refusal names only the name the client sent.
 
-A shown name cannot be split to find its server, because server names may
-contain `_`. It belongs to the one configured server (or built-in namespace)
-whose shown name it begins with, followed by `_`. That choice depends only on
-configured server names, never on which upstreams are connected or what they
-currently list, and a configuration change can only make a shown name
-refused, never move it to another server. Within the server, the call reaches
-the one tool whose shown name matches. If the server's catalog cannot be read
-or lists no such tool, for example while the upstream is disconnected, the
-call goes to that server under the rest of the name and gets exactly the
-answer that dotted call gets, including a retryable outage error. A refusal
-names only the name the client sent.
+The server is everything before the first `__`. An upstream whose shown name
+contains `__` or ends with `_` is refused at load, so that split is exact and
+never depends on which upstreams are configured, connected, or listing tools:
+a shown name can never reach another server. Within the server, the call
+reaches the one tool whose shown form matches the rest of the name. If the
+server's catalog cannot be read, lists no such tool, or is one the caller may
+not use, the call goes to that server under the rest of the name and gets
+that dotted call's answer, including a retryable outage error.
 
 The gateway never guesses between tools or servers. A listed tool keeps its
 dotted name, and its shown name is refused on call, when:
 
-- another tool of the same server has the same shown name, such as `x.y` and
+- another tool of the same server has the same shown form, such as `x.y` and
   `x_y`; or
-- its shown name could begin with more than one configured server. With
-  servers `home_assistant` and `home_assistant_parents`, every
-  `home_assistant_parents` tool, and any `home_assistant` tool whose name
-  starts with `parents_`, keeps its dotted name. Rename one server, for
-  example to `home-assistant-parents`, to give its tools shown names; or
 - two servers have the same shown name, such as `a b` and `a_b`.
 
 Each `tools/list` that withholds a shown name logs a warning naming the tools
@@ -123,8 +120,8 @@ decisions use only configured server names and the tools the caller can see,
 so a listing reveals nothing about tools hidden from the caller. In the rare
 case that a hidden tool of the same server shares a listed tool's shown name,
 a call by that shown name is refused; the dotted name still works. An upstream
-whose shown name equals a built-in namespace's, or begins with it followed by
-`_`, is refused at load, so built-in shown names are always available.
+whose shown name equals a built-in namespace's is refused at load, so
+built-in shown names are always available.
 
 The connection instructions and built-in tool descriptions write built-in tool
 names in their shown form.

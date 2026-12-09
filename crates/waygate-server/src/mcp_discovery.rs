@@ -481,8 +481,7 @@ impl From<&CatalogToolSource> for SourceKind {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct InspectParams {
-    /// Tool name exactly as `search` returns it and `tools/list` shows it.
-    /// The dotted `<server>.<tool>` name is also accepted.
+    /// Tool name as `search` returns it; the dotted name also works.
     name: String,
 }
 
@@ -552,7 +551,7 @@ impl InspectResponse {
 
 #[derive(Debug, Serialize, JsonSchema)]
 struct ToolIdentity {
-    /// Tool name as `tools/list` shows it and `tools/call` accepts it.
+    /// Tool name as `tools/list` shows it.
     name: String,
     /// Whether `source` names an upstream server or gateway-local namespace.
     source_kind: SourceKind,
@@ -1043,11 +1042,11 @@ mod tests {
             .expect("search tools")
             .iter()
             .all(|tool| tool["name"] != "payments.refund_charge"
-                && tool["name"] != "payments_refund_charge"));
+                && tool["name"] != "payments__refund_charge"));
 
         // A shown name maps to the real name before authorization, so it
         // reaches no further than the dotted name.
-        for name in ["payments.refund_charge", "payments_refund_charge"] {
+        for name in ["payments.refund_charge", "payments__refund_charge"] {
             let denied_inspection = discovery
                 .inspect(
                     &principal(),
@@ -1078,15 +1077,15 @@ mod tests {
             .expect("exact inspection")
             .structured_content
             .expect("structured inspection");
-        assert_eq!(inspected["identity"]["name"], "github_create_issue");
+        assert_eq!(inspected["identity"]["name"], "github__create_issue");
         assert_eq!(inspected["identity"]["source"], "github");
         assert_eq!(inspected["identity"]["tool"], "create_issue");
-        assert_eq!(inspected["definition"]["name"], "github_create_issue");
+        assert_eq!(inspected["definition"]["name"], "github__create_issue");
         let by_shown_name = discovery
             .inspect(
                 &principal(),
                 InspectParams {
-                    name: "github_create_issue".to_owned(),
+                    name: "github__create_issue".to_owned(),
                 },
             )
             .await
@@ -1119,7 +1118,7 @@ mod tests {
             .as_array()
             .expect("added search tools")
             .iter()
-            .any(|tool| tool["name"] == "inventory_lookup"));
+            .any(|tool| tool["name"] == "inventory__lookup"));
 
         catalog.publish(published_snapshot(Some(
             "Search warehouse stock and inventory availability by identifier.",

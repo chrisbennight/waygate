@@ -58,12 +58,13 @@ pub async fn run(ctx: &Context, report: &mut Report) {
 async fn prefix_routing_check(client: &Client, listed: &str, report: &mut Report) {
     let label = "heavy.prefix_routing";
     let start = Instant::now();
-    // A listed tool's name with an unknown suffix should be routed to that
-    // tool's server but return a tool-not-found response — not a
-    // gateway-level 500.
-    let tool = match listed.split_once('.') {
-        Some((server, _)) => format!("{server}.__nope__"),
-        None => format!("{listed}__nope__"),
+    // An unknown tool on a listed tool's server should be routed to that
+    // server but return a tool-not-found response — not a gateway-level
+    // 500. Shown names are `<server>__<tool>`; dotted ones `<server>.<tool>`.
+    let tool = match (listed.split_once('.'), listed.split_once("__")) {
+        (Some((server, _)), _) => format!("{server}.__nope__"),
+        (None, Some((server, _))) => format!("{server}__zz_nope"),
+        (None, None) => format!("{listed}__zz_nope"),
     };
     let params = CallToolRequestParams::new(tool);
     match client.call_tool(params).await {

@@ -103,7 +103,7 @@ pub enum ToolsCommand {
 
 #[derive(Debug, Args)]
 pub struct DescribeArgs {
-    /// Fully-qualified tool name (`<server>.<tool>`).
+    /// Tool name as listed, or its dotted `<server>.<tool>` name.
     pub name: String,
 }
 

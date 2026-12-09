@@ -3883,7 +3883,7 @@
           "type": "object",
           "properties": {
             "name": {
-              "description": "Tool name exactly as `search` returns it and `tools/list` shows it.\nThe dotted `<server>.<tool>` name is also accepted.",
+              "description": "Tool name as `search` returns it; the dotted name also works.",
               "type": "string"
             }
           }
@@ -3898,7 +3898,7 @@
               "type": "object",
               "properties": {
                 "name": {
-                  "description": "Tool name as `tools/list` shows it and `tools/call` accepts it.",
+                  "description": "Tool name as `tools/list` shows it.",
                   "type": "string"
                 },
                 "source_kind": {
