@@ -101,8 +101,8 @@ async fn builtin_tools_list() -> Value {
     for catalog in builtin_catalogs() {
         server = server.with_builtin_tools(Arc::new(CatalogOnly(catalog)));
     }
-    let mut tools = server.list_visible_tools(None).await;
-    tools.sort_unstable_by(|left, right| left.name.cmp(&right.name));
+    // Measure exactly what clients receive.
+    let tools = server.list_shown_tools(None).await;
     let result = ListToolsResult::with_all_items(tools);
     json!({"jsonrpc": "2.0", "id": 7, "result": result})
 }
@@ -141,7 +141,7 @@ async fn builtin_tool_capture_covers_every_namespace() {
     let capture = builtin_tools_list().await;
     let tools = capture["result"]["tools"].as_array().expect("tools array");
     for catalog in builtin_catalogs() {
-        let prefix = format!("{}.", catalog.namespace);
+        let prefix = format!("{}__", catalog.namespace);
         let listed = tools
             .iter()
             .filter(|tool| {

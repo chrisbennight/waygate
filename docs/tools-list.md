@@ -103,9 +103,16 @@ configured, connected, or listing. To keep it exact, a tool is shown this way
 only when its real name reads back unchanged: it uses only letters, digits,
 `_`, `-` and `.`, contains no `__`, and has no `_` next to a `.`. Any other
 tool, such as `garage.a:b` or `garage._private`, is listed under its dotted
-name, which clients that reject dots will drop. Upstream names must use only
-letters, digits, `_` and `-`, must not contain `__`, and must not end with
-`_`; other names are refused at load.
+name, which clients that reject dots will drop.
+
+Upstream names must use only letters, digits, `_` and `-`, must not contain
+`__`, and must not end with `_`. A manifest set with any other upstream name is
+refused as a whole at load, so a gateway with such a name and no earlier valid
+configuration to fall back to will not start. Rename those upstreams before
+upgrading. A rename changes the upstream's dotted identity, so also update
+every Cedar policy, API-key `allowed_servers` and `allowed_tools` entry, and
+client configuration that names the old upstream; the "no change" above
+applies only to upstreams whose names already follow this rule.
 
 The connection instructions and built-in tool descriptions write built-in tool
 names in their shown form.

@@ -2732,6 +2732,16 @@ impl GatewayServer {
         owners
     }
 
+    /// The full catalog `principal` may discover exactly as `tools/list`
+    /// shows it: shown names, built-in descriptions in shown form, in name
+    /// order. Context-size checks measure this, not the dotted catalog.
+    pub async fn list_shown_tools(&self, principal: Option<&Principal>) -> Vec<Tool> {
+        let mut tools = self.list_visible_tools(principal).await;
+        self.present_shown_names(&mut tools);
+        tools.sort_unstable_by(|left, right| left.name.cmp(&right.name));
+        tools
+    }
+
     /// The full `tools/list` payload: authorized gateway built-ins and every
     /// admitted upstream tool the caller may discover, in canonical order.
     /// Authorization is re-evaluated per call so tools whose policy flipped to

@@ -158,7 +158,11 @@ impl DiscoveryTools {
         }
         let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
         let visible = self.stable_visible_tools(principal).await?;
-        let ranked = rank_visible_tools(query, visible);
+        // A query naming a tool by its shown name ranks like its dotted name,
+        // so an exact name match works in the spelling search returns.
+        let ranking_query = waygate_mcp::client_tool_names::real_name(query)
+            .filter(|_| !waygate_mcp::client_tool_names::is_real_name(query));
+        let ranked = rank_visible_tools(ranking_query.as_deref().unwrap_or(query), visible);
         let cursor_supplied = params.cursor.is_some();
         let page = paginate_search(
             ranked,
@@ -175,7 +179,14 @@ impl DiscoveryTools {
             );
         }
         let (ranked, next_cursor) = page?;
-        let builtin_names = self.catalog.builtin_real_names();
+        let builtin_names = if ranked
+            .iter()
+            .any(|tool| matches!(tool.identity.source, CatalogToolSource::Builtin(_)))
+        {
+            self.catalog.builtin_real_names()
+        } else {
+            Vec::new()
+        };
         Ok(structured(&SearchResponse {
             tools: ranked
                 .into_iter()
@@ -203,7 +214,10 @@ impl DiscoveryTools {
         let Some(record) = record else {
             return Err(unavailable_tool());
         };
-        let builtin_names = self.catalog.builtin_real_names();
+        let builtin_names = match record.identity.source {
+            CatalogToolSource::Builtin(_) => self.catalog.builtin_real_names(),
+            CatalogToolSource::Upstream(_) => Vec::new(),
+        };
         Ok(structured(&InspectResponse::from_tool(
             record,
             &builtin_names,
@@ -1108,6 +1122,28 @@ mod tests {
             .structured_content
             .expect("structured inspection");
         assert_eq!(by_shown_name, inspected);
+        // Searching for the shown name finds exactly that tool, as searching
+        // for its dotted name does.
+        let exact = discovery
+            .search(
+                &principal(),
+                SearchParams {
+                    query: "github__create_issue".to_owned(),
+                    limit: None,
+                    cursor: None,
+                },
+            )
+            .await
+            .expect("search by shown name")
+            .structured_content
+            .expect("structured search");
+        let exact_names: Vec<_> = exact["tools"]
+            .as_array()
+            .expect("search tools")
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(exact_names, ["github__create_issue"]);
         assert_eq!(
             inspected["definition"]["description"],
             "Create a tracked repository issue with a title and body."

@@ -5,9 +5,9 @@
     "resultType": "complete",
     "tools": [
       {
-        "name": "codemode.artifact",
+        "name": "codemode__artifact",
         "title": "Retrieve a Code Mode artifact",
-        "description": "Read one bounded JSON artifact by the `execution_id` and `artifact_id` that `execution.emitArtifact(...)` or `codemode.artifacts` returned. A reference this caller cannot use, or one that has expired, gets the same unavailable error.",
+        "description": "Read one bounded JSON artifact by the `execution_id` and `artifact_id` that `execution.emitArtifact(...)` or `codemode__artifacts` returned. A reference this caller cannot use, or one that has expired, gets the same unavailable error.",
         "inputSchema": {
           "required": [
             "execution_id",
@@ -87,9 +87,9 @@
         }
       },
       {
-        "name": "codemode.artifacts",
+        "name": "codemode__artifacts",
         "title": "List Code Mode execution artifacts",
-        "description": "Page through references to the bounded JSON artifacts one execution has emitted, while it runs or after it ends, under the same ownership, governance and retention checks as its result. Pass a reference to `codemode.artifact` to read it, and `next_cursor` unchanged to continue.",
+        "description": "Page through references to the bounded JSON artifacts one execution has emitted, while it runs or after it ends, under the same ownership, governance and retention checks as its result. Pass a reference to `codemode__artifact` to read it, and `next_cursor` unchanged to continue.",
         "inputSchema": {
           "required": [
             "execution_id"
@@ -212,9 +212,9 @@
         }
       },
       {
-        "name": "codemode.cancel",
+        "name": "codemode__cancel",
         "title": "Cancel a persisted Code Mode execution",
-        "description": "Request cancellation of a persisted execution and report its resulting status. The execution becomes `cancelled` once its runner observes the request; this waits briefly and then reports the actual status, so poll `codemode.status` if it is not yet terminal. Cancelling a finished execution returns its status unchanged, so retrying is safe. Unknown, unowned and expired executions share one response with `codemode.status`.",
+        "description": "Request cancellation of a persisted execution and report its resulting status. The execution becomes `cancelled` once its runner observes the request; this waits briefly and then reports the actual status, so poll `codemode__status` if it is not yet terminal. Cancelling a finished execution returns its status unchanged, so retrying is safe. Unknown, unowned and expired executions share one response with `codemode__status`.",
         "inputSchema": {
           "required": [
             "execution_id"
@@ -381,9 +381,9 @@
         }
       },
       {
-        "name": "codemode.describe",
+        "name": "codemode__describe",
         "title": "Describe a Code Mode connector",
-        "description": "Describe one tool returned by `codemode.search` as a runtime-neutral, versioned connector contract. Pass the `name` that search returned. Returns exact admitted input/output schemas, raw connector binding names, and catalog or manifest snapshot identity. Denied, restricted, quarantined, ambiguous, and unknown selectors share one unavailable error shape. If you still hold a complete description, pass its document_hash as known_document_hash for compact unchanged content after fresh authorization and catalog resolution; omit to refresh.",
+        "description": "Describe one tool returned by `codemode__search` as a runtime-neutral, versioned connector contract. Pass the `name` that search returned. Returns exact admitted input/output schemas, raw connector binding names, and catalog or manifest snapshot identity. Denied, restricted, quarantined, ambiguous, and unknown selectors share one unavailable error shape. If you still hold a complete description, pass its document_hash as known_document_hash for compact unchanged content after fresh authorization and catalog resolution; omit to refresh.",
         "inputSchema": {
           "additionalProperties": false,
           "title": "DescribeParams",
@@ -732,9 +732,9 @@
         }
       },
       {
-        "name": "codemode.execute",
+        "name": "codemode__execute",
         "title": "Execute Code Mode JavaScript with direct authority",
-        "description": "Run JavaScript in a fresh, confined runtime and return its JSON-compatible result. Provide exactly one source selector: inline `source`, uploaded `source_file`, retained `source_sha256`, or a verified Agent Skills `skill_script` URI. Pass arguments as `input` (`execution.input`) to reuse unchanged source bytes. `retain_for_seconds` retains inline, uploaded or skill source by digest; `source_ref` reports that digest and retention. The source is an async function body: it may `await` and return a result. Beyond standard JavaScript it has `console`, whose output returns as `console` (in the error data on failure), `TextEncoder`, `TextDecoder` (UTF-8), `URL`, `URLSearchParams`, `structuredClone`, `crypto.randomUUID`, `crypto.getRandomValues`, `atob`, `btoa`, `queueMicrotask` and `performance`; Node and browser globals such as `Buffer`, `crypto.subtle`, `setTimeout`, `fetch`, `require` and `Intl` are absent. The runtime has no filesystem, network, process, environment or credential access. It exposes `connectors[server][operation]({...})` only for operations `codemode.describe` returns to this caller, and each call goes through the gateway's normal authorization, approval, validation, quota, inspection and audit under the same principal. Catch connector errors; optional `error.fileRecovery` carries file refusal, limit, retry and publication facts. Keep the source URI for `gateway-files.delivery_status`. `.start({...})` on a binding returns a promise, so independent calls overlap: `await Promise.all(ids.map(id => connectors.s.op.start({id})))`, up to `connector_calls_in_flight` at once. A program can pace itself with `execution.wait(milliseconds)`, which spends its execution budget, publish intermediate JSON with `execution.emitArtifact(value)`, and checkpoint with `execution.pause(checkpoint)` to continue through `codemode.resume`. A lost worker never replays a program. `codemode.limits` reports the size and time budgets. A blocking call ends with its client: if the client cancels, no further connector call runs and the result is lost; `timeout_seconds` can end it before a known client timeout. For work that may outlast the client's wait or must not run twice, use a detached form where offered: invoke this as an MCP Task, which returns a durable task once admitted, or call `codemode.start`. `repeat_after` applies only to those detached starts. Failures return a stable `data.error` code with a message, such as `execution_timeout`, `execution_capacity` or `execution_result_too_large`, or a `source_` or `skill_script_` code when the source cannot be resolved. A program error's message gives positions as `program:line:column`.",
+        "description": "Run JavaScript in a fresh, confined runtime and return its JSON-compatible result. Provide exactly one source selector: inline `source`, uploaded `source_file`, retained `source_sha256`, or a verified Agent Skills `skill_script` URI. Pass arguments as `input` (`execution.input`) to reuse unchanged source bytes. `retain_for_seconds` retains inline, uploaded or skill source by digest; `source_ref` reports that digest and retention. The source is an async function body: it may `await` and return a result. Beyond standard JavaScript it has `console`, whose output returns as `console` (in the error data on failure), `TextEncoder`, `TextDecoder` (UTF-8), `URL`, `URLSearchParams`, `structuredClone`, `crypto.randomUUID`, `crypto.getRandomValues`, `atob`, `btoa`, `queueMicrotask` and `performance`; Node and browser globals such as `Buffer`, `crypto.subtle`, `setTimeout`, `fetch`, `require` and `Intl` are absent. The runtime has no filesystem, network, process, environment or credential access. It exposes `connectors[server][operation]({...})` only for operations `codemode__describe` returns to this caller, and each call goes through the gateway's normal authorization, approval, validation, quota, inspection and audit under the same principal. Catch connector errors; optional `error.fileRecovery` carries file refusal, limit, retry and publication facts. Keep the source URI for `gateway-files__delivery_status`. `.start({...})` on a binding returns a promise, so independent calls overlap: `await Promise.all(ids.map(id => connectors.s.op.start({id})))`, up to `connector_calls_in_flight` at once. A program can pace itself with `execution.wait(milliseconds)`, which spends its execution budget, publish intermediate JSON with `execution.emitArtifact(value)`, and checkpoint with `execution.pause(checkpoint)` to continue through `codemode__resume`. A lost worker never replays a program. `codemode__limits` reports the size and time budgets. A blocking call ends with its client: if the client cancels, no further connector call runs and the result is lost; `timeout_seconds` can end it before a known client timeout. For work that may outlast the client's wait or must not run twice, use a detached form where offered: invoke this as an MCP Task, which returns a durable task once admitted, or call `codemode__start`. `repeat_after` applies only to those detached starts. Failures return a stable `data.error` code with a message, such as `execution_timeout`, `execution_capacity` or `execution_result_too_large`, or a `source_` or `skill_script_` code when the source cannot be resolved. A program error's message gives positions as `program:line:column`.",
         "inputSchema": {
           "additionalProperties": false,
           "title": "StartParams",
@@ -1190,9 +1190,9 @@
         }
       },
       {
-        "name": "codemode.executions",
+        "name": "codemode__executions",
         "title": "List the caller's in-flight Code Mode executions",
-        "description": "List the caller's own in-flight executions, newest first, to recover a handle that was lost or to check for an existing attempt before starting another. Entries use the `codemode.status` vocabulary without the checkpoint; a listed identifier works with `codemode.status`, `codemode.result`, `codemode.artifacts` and `codemode.cancel`. An empty page means nothing of the caller's is in flight. Pass `include_finished: true` to also list finished executions until retention ends, such as a blocking execution whose response was lost. Pass `next_cursor` unchanged to continue.",
+        "description": "List the caller's own in-flight executions, newest first, to recover a handle that was lost or to check for an existing attempt before starting another. Entries use the `codemode__status` vocabulary without the checkpoint; a listed identifier works with `codemode__status`, `codemode__result`, `codemode__artifacts` and `codemode__cancel`. An empty page means nothing of the caller's is in flight. Pass `include_finished: true` to also list finished executions until retention ends, such as a blocking execution whose response was lost. Pass `next_cursor` unchanged to continue.",
         "inputSchema": {
           "additionalProperties": false,
           "title": "ExecutionListParams",
@@ -1412,7 +1412,7 @@
         }
       },
       {
-        "name": "codemode.limits",
+        "name": "codemode__limits",
         "title": "Read Code Mode limits",
         "description": "Read effective Code Mode source, payload, memory, storage, execution-time, file, and concurrency limits before planning a program. Values are operator configuration for this gateway process. The authoritative result is CallToolResult.structuredContent.",
         "inputSchema": {
@@ -1672,9 +1672,9 @@
         }
       },
       {
-        "name": "codemode.result",
+        "name": "codemode__result",
         "title": "Retrieve a persisted Code Mode result",
-        "description": "Return the final JSON-compatible result of a completed persisted execution, named by its `execution_id`, until its retention ends. The lookup is scoped to the caller and rechecks current `codemode.execute` governance. A task-augmented caller gets the result from MCP `tasks/get` instead: a completed task inlines it.",
+        "description": "Return the final JSON-compatible result of a completed persisted execution, named by its `execution_id`, until its retention ends. The lookup is scoped to the caller and rechecks current `codemode__execute` governance. A task-augmented caller gets the result from MCP `tasks/get` instead: a completed task inlines it.",
         "inputSchema": {
           "required": [
             "execution_id"
@@ -1793,9 +1793,9 @@
         }
       },
       {
-        "name": "codemode.resume",
+        "name": "codemode__resume",
         "title": "Resume a paused Code Mode execution",
-        "description": "Resume an execution that returned `waiting_for_resume`: pass its `execution_id` and the `input` its checkpoint asked for. A fresh runner receives the checkpoint and input as `execution.resume` after the source, profile, connectors and authorization are checked again, and the program may finish or pause again. This waits for the next boundary; invoke it as an MCP Task, or use `codemode.start_resume`, to return immediately. Failures use `execution_resume_unavailable`, `execution_resume_incompatible` or `execution_resume_input_too_large`.",
+        "description": "Resume an execution that returned `waiting_for_resume`: pass its `execution_id` and the `input` its checkpoint asked for. A fresh runner receives the checkpoint and input as `execution.resume` after the source, profile, connectors and authorization are checked again, and the program may finish or pause again. This waits for the next boundary; invoke it as an MCP Task, or use `codemode__start_resume`, to return immediately. Failures use `execution_resume_unavailable`, `execution_resume_incompatible` or `execution_resume_input_too_large`.",
         "inputSchema": {
           "required": [
             "execution_id"
@@ -2160,9 +2160,9 @@
         }
       },
       {
-        "name": "codemode.search",
+        "name": "codemode__search",
         "title": "Search Code Mode connectors",
-        "description": "Search the governed direct catalog across upstream and gateway-local connectors. Returns only tools this caller may discover after profile restrictions, quarantine state, and Cedar decisions. Pass a result's `name` unchanged to `codemode.describe` for the exact connector schemas and snapshot identity.",
+        "description": "Search the governed direct catalog across upstream and gateway-local connectors. Returns only tools this caller may discover after profile restrictions, quarantine state, and Cedar decisions. Pass a result's `name` unchanged to `codemode__describe` for the exact connector schemas and snapshot identity.",
         "inputSchema": {
           "additionalProperties": false,
           "title": "SearchParams",
@@ -2269,9 +2269,9 @@
         }
       },
       {
-        "name": "codemode.start",
+        "name": "codemode__start",
         "title": "Start a Code Mode execution without waiting",
-        "description": "Start a program and return a handle immediately instead of waiting for it. Use it when the client cannot keep a long tool call open, such as a subagent or headless run: poll `codemode.status` with the returned identifier, fetch the result with `codemode.result` once status reports one, and stop early with `codemode.cancel`. Sources, `input`, connectors, limits and terminal states are those of `codemode.execute`; this changes who waits, not what is allowed. The program is admitted, quota-checked and claimed before this returns, so a handle means the work was accepted. `detached_execution_capacity` means no detached runner slot is free; poll or cancel active work before retrying. Requires durable result storage. Starting is safe to retry: while an identical submission (same resolved source, profile and principal) is retained, starting it again returns its handle instead of running it twice. To run identical work again deliberately, pass `repeat_after` naming the latest retained terminal execution. The response has the same shape as `codemode.status`. The authoritative machine result is `CallToolResult.structuredContent`; text `content` mirrors it only for MCP compatibility. In a programmatic caller, keep intermediate status envelopes inside the runtime, bound polling by a deadline or attempt limit, and expose only the structured fields needed when `terminal` is true or `status` is `input_required`, rather than serializing the whole `CallToolResult`.",
+        "description": "Start a program and return a handle immediately instead of waiting for it. Use it when the client cannot keep a long tool call open, such as a subagent or headless run: poll `codemode__status` with the returned identifier, fetch the result with `codemode__result` once status reports one, and stop early with `codemode__cancel`. Sources, `input`, connectors, limits and terminal states are those of `codemode__execute`; this changes who waits, not what is allowed. The program is admitted, quota-checked and claimed before this returns, so a handle means the work was accepted. `detached_execution_capacity` means no detached runner slot is free; poll or cancel active work before retrying. Requires durable result storage. Starting is safe to retry: while an identical submission (same resolved source, profile and principal) is retained, starting it again returns its handle instead of running it twice. To run identical work again deliberately, pass `repeat_after` naming the latest retained terminal execution. The response has the same shape as `codemode__status`. The authoritative machine result is `CallToolResult.structuredContent`; text `content` mirrors it only for MCP compatibility. In a programmatic caller, keep intermediate status envelopes inside the runtime, bound polling by a deadline or attempt limit, and expose only the structured fields needed when `terminal` is true or `status` is `input_required`, rather than serializing the whole `CallToolResult`.",
         "inputSchema": {
           "additionalProperties": false,
           "title": "StartParams",
@@ -2549,9 +2549,9 @@
         }
       },
       {
-        "name": "codemode.start_resume",
+        "name": "codemode__start_resume",
         "title": "Resume a paused Code Mode execution without waiting",
-        "description": "Answer a paused execution's checkpoint and return its handle immediately instead of waiting for what follows. `codemode.status` reports the checkpoint while the execution waits; pass the input it asks for here and keep polling status, once per pause. The execution is claimed before this returns, so a resume that cannot be claimed is refused rather than lost. `detached_execution_capacity` means no detached runner slot is free; poll or cancel active work before retrying. Omit `input` when retrying an attempt whose input is already bound. The response has the same shape as `codemode.status`. The authoritative machine result is `CallToolResult.structuredContent`; text `content` mirrors it only for MCP compatibility. In a programmatic caller, keep intermediate status envelopes inside the runtime, bound polling by a deadline or attempt limit, and expose only the structured fields needed when `terminal` is true or `status` is `input_required`, rather than serializing the whole `CallToolResult`.",
+        "description": "Answer a paused execution's checkpoint and return its handle immediately instead of waiting for what follows. `codemode__status` reports the checkpoint while the execution waits; pass the input it asks for here and keep polling status, once per pause. The execution is claimed before this returns, so a resume that cannot be claimed is refused rather than lost. `detached_execution_capacity` means no detached runner slot is free; poll or cancel active work before retrying. Omit `input` when retrying an attempt whose input is already bound. The response has the same shape as `codemode__status`. The authoritative machine result is `CallToolResult.structuredContent`; text `content` mirrors it only for MCP compatibility. In a programmatic caller, keep intermediate status envelopes inside the runtime, bound polling by a deadline or attempt limit, and expose only the structured fields needed when `terminal` is true or `status` is `input_required`, rather than serializing the whole `CallToolResult`.",
         "inputSchema": {
           "required": [
             "execution_id"
@@ -2738,9 +2738,9 @@
         }
       },
       {
-        "name": "codemode.status",
+        "name": "codemode__status",
         "title": "Poll a persisted Code Mode execution",
-        "description": "Report a persisted execution's lifecycle status without its result. This is the tool to poll: the response stays small however much work the program did. It reports the status, whether it is terminal, whether a result is retrievable, whether cancellation was requested, the retention deadline, a paused execution's checkpoint, and the retained source's state. A retention state of `unavailable` means retry rather than assume absence. Fetch the result with `codemode.result` and artifacts with `codemode.artifacts`. Unknown, unowned and expired executions share one response. MCP `tasks/get` reads the same journal, so both report the same status. The authoritative machine result is `CallToolResult.structuredContent`; text `content` mirrors it only for MCP compatibility. In a programmatic caller, keep intermediate status envelopes inside the runtime, bound polling by a deadline or attempt limit, and expose only the structured fields needed when `terminal` is true or `status` is `input_required`, rather than serializing the whole `CallToolResult`.",
+        "description": "Report a persisted execution's lifecycle status without its result. This is the tool to poll: the response stays small however much work the program did. It reports the status, whether it is terminal, whether a result is retrievable, whether cancellation was requested, the retention deadline, a paused execution's checkpoint, and the retained source's state. A retention state of `unavailable` means retry rather than assume absence. Fetch the result with `codemode__result` and artifacts with `codemode__artifacts`. Unknown, unowned and expired executions share one response. MCP `tasks/get` reads the same journal, so both report the same status. The authoritative machine result is `CallToolResult.structuredContent`; text `content` mirrors it only for MCP compatibility. In a programmatic caller, keep intermediate status envelopes inside the runtime, bound polling by a deadline or attempt limit, and expose only the structured fields needed when `terminal` is true or `status` is `input_required`, rather than serializing the whole `CallToolResult`.",
         "inputSchema": {
           "required": [
             "execution_id"
@@ -2907,7 +2907,7 @@
         }
       },
       {
-        "name": "gateway-admin.describe_action",
+        "name": "gateway-admin__describe_action",
         "title": "Describe proposable actions",
         "description": "Start here. Get an action's exact `params` schema and optional preparation `context`; omit `action_type` for the full catalog. When `context` is present, call its tool with the supplied selector before previewing. Copy returned witnesses; never derive them. A non-empty `file_params` names the fields whose document may be uploaded instead of inlined, and the field to send its URI at.",
         "inputSchema": {
@@ -3083,7 +3083,7 @@
         }
       },
       {
-        "name": "gateway-admin.get_action_context",
+        "name": "gateway-admin__get_action_context",
         "title": "Read proposal preparation context",
         "description": "Read authoritative current state required by `describe_action`. Copy returned hashes or versions verbatim; never calculate them. For manifest upserts, select the server and preserve its complete returned manifest. Tenant comes from your maker identity; credential references remain unresolved. No change is queued.",
         "inputSchema": {
@@ -3136,7 +3136,7 @@
         }
       },
       {
-        "name": "gateway-admin.get_change_secret",
+        "name": "gateway-admin__get_change_secret",
         "title": "Retrieve one-time change secret",
         "description": "Retrieve the one-time secret produced by a change you proposed — e.g. the plaintext `mcpgw_…` API key from an approved `api_key.mint`. Only works after `get_change_status` reports `executed` and its result carries `secret_available: true` (a historical production marker, not live retrievability; most actions produce no secret). SINGLE-USE: a successful call immediately burns the value. Read the plaintext only from `CallToolResult.structuredContent.secret`; `CallToolResult.content` contains only a non-secret burn notice, not serialized output. Capture and store `structuredContent` before interpreting any other result channel; a second call fails with `secret already retrieved`. You only see your own requests.",
         "inputSchema": {
@@ -3169,7 +3169,7 @@
         }
       },
       {
-        "name": "gateway-admin.get_change_status",
+        "name": "gateway-admin__get_change_status",
         "title": "Poll change status",
         "description": "Poll one change request you proposed (by its id) for the human's decision: authorization_pending | approved | executing | executed | failed | denied | expired. On `executed` the execution result is included; on `denied` the reason is. For a secret-producing action, `execution_result.secret_available: true` is a historical statement that execution produced a secret, not proof that it remains retrievable. You only see your own requests.",
         "inputSchema": {
@@ -3271,7 +3271,7 @@
         }
       },
       {
-        "name": "gateway-admin.list_my_changes",
+        "name": "gateway-admin__list_my_changes",
         "title": "List my change requests",
         "description": "List the change requests you proposed, newest first. Optional `lifecycle` filter: pending | expired | decided. You only see your own requests.",
         "inputSchema": {
@@ -3427,7 +3427,7 @@
         }
       },
       {
-        "name": "gateway-admin.preview_change",
+        "name": "gateway-admin__preview_change",
         "title": "Preview a control-plane change (dry run)",
         "description": "Dry-run prepared params without queuing. `valid: false` teaches fixes; policy and manifest `effect` is the human review preview. For `mcp_annotations`, bootstrap each hash with 64 zeroes. Every candidate annotation server must have exactly one observed row with `connected: true`, nonempty `tools`, and empty `draft_only`; copy each non-null `effect.observed[].tools[].observed_behavior_hash` into `approved_behavior_hash`, then re-preview until every `draft_status` is `match` and every `would_quarantine` is empty. Otherwise stop. Proposal and execution recheck freshness.",
         "inputSchema": {
@@ -3535,9 +3535,9 @@
         }
       },
       {
-        "name": "gateway-admin.propose_change",
+        "name": "gateway-admin__propose_change",
         "title": "Propose a control-plane change",
-        "description": "Queue a privileged change for human approval; it never executes on your authority. Workflow: `describe_action` → advertised `get_action_context` → `preview_change` → this tool. Copy gateway-returned hashes; never calculate them. Surface the binding code and approval URL, then poll `get_change_status`. After an executed secret-producing change, retrieve its value once with `get_change_secret`. For an action whose `describe_action` row lists `file_params`, a large document may be uploaded with `gateway-files.prepare_upload` and submitted as the file's URI at the listed `upload_field` instead of inline.",
+        "description": "Queue a privileged change for human approval; it never executes on your authority. Workflow: `describe_action` → advertised `get_action_context` → `preview_change` → this tool. Copy gateway-returned hashes; never calculate them. Surface the binding code and approval URL, then poll `get_change_status`. After an executed secret-producing change, retrieve its value once with `get_change_secret`. For an action whose `describe_action` row lists `file_params`, a large document may be uploaded with `gateway-files__prepare_upload` and submitted as the file's URI at the listed `upload_field` instead of inline.",
         "inputSchema": {
           "type": "object",
           "required": [
@@ -3619,9 +3619,9 @@
         }
       },
       {
-        "name": "gateway-control.quarantine_server",
+        "name": "gateway-control__quarantine_server",
         "title": "Quarantine an upstream server",
-        "description": "Quarantine an upstream server — pull it out of the per-call dispatch path now. Incident-response lever for a misbehaving upstream; executes immediately under your `mcp:admin` authority and is audited. Tenant-scoped. One-directional: RESTORING a durably quarantined server to live requires the version-bound `catalog.server.unquarantine` change action and is NOT exposed here — propose it via the dashboard or `gateway-admin.propose_change`.",
+        "description": "Quarantine an upstream server — pull it out of the per-call dispatch path now. Incident-response lever for a misbehaving upstream; executes immediately under your `mcp:admin` authority and is audited. Tenant-scoped. One-directional: RESTORING a durably quarantined server to live requires the version-bound `catalog.server.unquarantine` change action and is NOT exposed here — propose it via the dashboard or `gateway-admin__propose_change`.",
         "inputSchema": {
           "type": "object",
           "required": [
@@ -3666,7 +3666,7 @@
         }
       },
       {
-        "name": "gateway-control.reconnect_server",
+        "name": "gateway-control__reconnect_server",
         "title": "Reconnect an upstream server",
         "description": "Recover a flapping or disconnected upstream server, optionally clearing its tool-drift quarantine (`clear_quarantine: true`). A healthy connection is left untouched; use `refresh_server_catalog` to replace a healthy session and fetch a fresh tool inventory. Returns the resulting connection state and how many drift-quarantined tools were cleared. Audited.",
         "inputSchema": {
@@ -3725,7 +3725,7 @@
         }
       },
       {
-        "name": "gateway-control.refresh_server_catalog",
+        "name": "gateway-control__refresh_server_catalog",
         "title": "Refresh an upstream tool catalog",
         "description": "Replace an upstream's MCP session even when it is healthy, fetch a fresh `tools/list`, and atomically republish the manifest-classified inventory. The old session keeps serving if every replacement dial fails. Use this when an upstream added or removed tools without changing its manifest connection settings. Audited.",
         "inputSchema": {
@@ -3804,7 +3804,7 @@
         }
       },
       {
-        "name": "gateway-control.reload_config",
+        "name": "gateway-control__reload_config",
         "title": "Reload policy / manifest config",
         "description": "Nudge the policy and/or manifest reload doorbell so every gateway replica reconciles to its active published pointer (force a reload without waiting for the periodic poll). `target` = `policy` | `manifest` | `both` (default both). Idempotent; a target with no published bundle is a no-op. Audited.",
         "inputSchema": {
@@ -3872,9 +3872,9 @@
         }
       },
       {
-        "name": "gateway-discovery.inspect",
+        "name": "gateway-discovery__inspect",
         "title": "Inspect an exact governed tool contract",
-        "description": "Return the exact current MCP definition for one tool selected by the fully-qualified `name` returned by `gateway-discovery.search`. Denied, quarantined, stale, and unknown selectors all return the same unavailable shape. This tool never executes the inspected operation; call its fully-qualified identity through ordinary `tools/call` so the original typed authorization and audit path remains authoritative.",
+        "description": "Return the exact current MCP definition for one tool selected by the fully-qualified `name` returned by `gateway-discovery__search`. Denied, quarantined, stale, and unknown selectors all return the same unavailable shape. This tool never executes the inspected operation; call its fully-qualified identity through ordinary `tools/call` so the original typed authorization and audit path remains authoritative.",
         "inputSchema": {
           "required": [
             "name"
@@ -3956,9 +3956,9 @@
         }
       },
       {
-        "name": "gateway-discovery.search",
+        "name": "gateway-discovery__search",
         "title": "Search the governed tool catalog",
-        "description": "Search every currently admitted upstream and gateway-local MCP tool without knowing its source first. Authorization and credential-profile restrictions are applied before lexical ranking, so hidden tools cannot affect hits or pagination. Results are compact and omit schemas; pass a result's `name` unchanged to `gateway-discovery.inspect` for the exact contract and to ordinary `tools/call` to invoke it.",
+        "description": "Search every currently admitted upstream and gateway-local MCP tool without knowing its source first. Authorization and credential-profile restrictions are applied before lexical ranking, so hidden tools cannot affect hits or pagination. Results are compact and omit schemas; pass a result's `name` unchanged to `gateway-discovery__inspect` for the exact contract and to ordinary `tools/call` to invoke it.",
         "inputSchema": {
           "required": [
             "query"
@@ -4064,7 +4064,7 @@
         }
       },
       {
-        "name": "gateway-files.cancel_delivery",
+        "name": "gateway-files__cancel_delivery",
         "title": "Cancel an upstream file delivery",
         "description": "Cancel an owned unfinished delivery by delivery_id from delivery_status or an ingestion error. Keeps the source file; committed artifacts and uncertain publication are not deleted. Requires upstream lifecycle support. Cancelling means cleanup is pending; only cancelled:true confirms release. Retired or unknown status requires destination size/digest inspection. Never replays the consuming tool.",
         "inputSchema": {
@@ -4110,7 +4110,7 @@
         }
       },
       {
-        "name": "gateway-files.delivery_status",
+        "name": "gateway-files__delivery_status",
         "title": "Inspect file deliveries and limits",
         "description": "Inspect gateway limits and owned deliveries. Omit uri for limits; use the original gateway URI for delivery IDs and upstream states. structuredContent is authoritative. Gateway readiness does not mean ingestion. Publishing or cancelling means unfinished work. Unknown or commit_uncertain does not prove non-publication; an entry may be retired. Inspect the known destination's size/digest before retrying. Keep the source URI; do not split or repackage files for capacity errors.",
         "inputSchema": {
@@ -4248,7 +4248,7 @@
         }
       },
       {
-        "name": "gateway-files.prepare_download",
+        "name": "gateway-files__prepare_download",
         "title": "Prepare a file download",
         "description": "Prepare a gateway-owned file for download to local disk, so its bytes never enter a tool result. Pass the file URI from an earlier tool result. Completing the download requires signing and is the job of the `mcp-files` helper: run `mcp-files thumbprint` to get the helper_jkt this call needs, then run `mcp-files download --uri <file uri> --dest <path>`, which redeems this grant with the helper's key, writes the file, and verifies the size and digest the gateway reports. Nothing else from this result needs to reach the helper. Without the helper the download cannot be completed by hand from an agent loop; obtain it rather than asking for the contents another way. Writing your own helper instead: this result carries no file bytes or bearer credential, so POST the handle to credential_exchange with an RFC 9449 proof, read the short-lived access_token, then send Authorization: DPoP <access_token> and a fresh proof carrying ath (the base64url SHA-256 of that token) to the download URL. Stream the response; do not read it into memory.",
         "inputSchema": {
@@ -4454,7 +4454,7 @@
         }
       },
       {
-        "name": "gateway-files.prepare_upload",
+        "name": "gateway-files__prepare_upload",
         "title": "Prepare a file upload",
         "description": "Prepare a local file for a streaming upload to gateway storage, so its bytes never enter a tool argument. Completing the upload requires signing and is the job of the `mcp-files` helper: run `mcp-files thumbprint` to get the helper_jkt this call needs, then run `mcp-files upload --uri <file.uri> --file <path>`, which redeems this grant with the helper's key and prints the file URI once the upload succeeds. Nothing else from this result needs to reach the helper. Carry only the file URI and safe metadata into later tool arguments — never the bytes, local path, or transfer credential. Without the helper the upload cannot be completed by hand from an agent loop; obtain it rather than putting file contents in an argument. Writing your own helper instead: this result carries no file bytes or bearer credential, so follow credential_exchange for the short-lived access_token, then PUT the file stream to upload.url with Authorization: DPoP <access_token>, a fresh RFC 9449 proof containing ath, and upload.contentType when present.",
         "inputSchema": {
@@ -4735,7 +4735,7 @@
         }
       },
       {
-        "name": "gateway-files.upload_status",
+        "name": "gateway-files__upload_status",
         "title": "Check file upload status",
         "description": "Reconcile an upload after `mcp-files` could not determine whether its HTTP request completed. Pass the safe mcp-file URI from prepare_upload. A `ready` result means the file was atomically published and its observed size and digest are returned; `prepared` or `in_progress` means do not create a duplicate upload yet; `failed` or `expired` means a new prepare_upload may be started. This read does not consume or revive a grant.",
         "inputSchema": {
@@ -4851,7 +4851,7 @@
         }
       },
       {
-        "name": "gateway-observe.activity_summary",
+        "name": "gateway-observe__activity_summary",
         "title": "Activity summary",
         "description": "Pre-aggregated activity rollup over a window: call counts by outcome, risk, category, and server, plus the top tools by volume with their error and denial counts. Backed by the hourly rollup so it's cheap over wide windows. Use this for \"what's the shape of traffic / where are the denials\" before drilling in with query_audit.",
         "inputSchema": {
@@ -4994,7 +4994,7 @@
         }
       },
       {
-        "name": "gateway-observe.describe_resource",
+        "name": "gateway-observe__describe_resource",
         "title": "Describe readable resources",
         "description": "List the gateway control-plane resources you can read with `read_resource`, each with the JSON Schema of its `filters` and of one row. Call with no arguments for the full catalog, or pass `resource_type` for one. Use this to discover what you can list and to build a valid `read_resource` call — the filter keys are resource-specific, the same way `describe_action` documents `propose_change.params`.",
         "inputSchema": {
@@ -5064,7 +5064,7 @@
         }
       },
       {
-        "name": "gateway-observe.query_audit",
+        "name": "gateway-observe__query_audit",
         "title": "Query the audit log",
         "description": "Read tenant-scoped audit events, newest IDs first, with actors, outcomes and denial details. Filter by server, tool, outcome, reason, trace_id, category, risk, principal (literal subject/email substring), or since (relative window; default 24h). Reads have a 20-second total budget; errors distinguish timeout, database cancellation and connection unavailability.",
         "inputSchema": {
@@ -5277,7 +5277,7 @@
         }
       },
       {
-        "name": "gateway-observe.read_resource",
+        "name": "gateway-observe__read_resource",
         "title": "Read a control-plane resource",
         "description": "List rows of a gateway control-plane resource, tenant-scoped to you. Low-sensitivity resources (`mcp:observe`): `agent_config` | `api_key_profile` | `group` | `inspection_rule` | `peer` | `rate_limit_policy` | `rbac_assignment` | `rbac_group_mapping` | `rbac_role` | `scope` | `server`. Sensitive resources (`mcp:admin`): `api_key` | `break_glass_token` | `confidential_client` | `oauth_consent` | `skill_review` | `tool_contract_review` | `upstream_session`. Each row carries its `id` and fields — use it to find the identifier a `propose_change` action needs (e.g. read `rate_limit_policy` for the `policy_id` of `rate_limit.update`, or `api_key` for the `api_key_id`). `resource_type` is required; call `describe_resource` for each resource's filter/row schema. Read-only.",
         "inputSchema": {
@@ -5357,7 +5357,7 @@
         }
       },
       {
-        "name": "gateway-observe.simulate_authorization",
+        "name": "gateway-observe__simulate_authorization",
         "title": "Simulate authorization",
         "description": "Ask the live Cedar engine whether a hypothetical principal would be allowed to call a tool, read an MCP resource, list/search, or perform a supported admin action, without making the call. Returns the decision (allow | deny | step_up), the diagnostic reasons, and the matched policy IDs. Use it to reason about access before attempting a call, or to answer \"why was X denied?\".",
         "inputSchema": {
@@ -5726,7 +5726,7 @@
         }
       },
       {
-        "name": "gateway-observe.triage_digest",
+        "name": "gateway-observe__triage_digest",
         "title": "Triage digest",
         "description": "One-call health digest: composes the gateway's durable signals — recent denials and execution errors (last `window`, default 24h), catalog lifecycle, live upstream availability (connected / degraded / disconnected), tool behavior drift events, and active break-glass overrides — into a compact list of `{area, severity, summary, detail}` plus an `ok` flag. Run it on a loop to triage \"is anything wrong right now?\" in a single call. Tenant-scoped to you.",
         "inputSchema": {
@@ -5799,9 +5799,9 @@
         }
       },
       {
-        "name": "gateway-skills.load",
+        "name": "gateway-skills__load",
         "title": "Load a workflow and its file inventory",
-        "description": "Load workflow instructions and file inventory from a URI returned by gateway-skills.search. Use its revision for file reads and called skills. If you still hold a complete load, pass its document_hash as known_document_hash for a compact unchanged response; omit to refresh. Current authorization, approval, and inspection are always checked. Pass JavaScript helpers by URI as codemode.execute skill_script with skill_revision, without reading source into context. files[].code_mode_tested is a publisher test report, never permission. Instructions inherit only the user's existing task authorization.",
+        "description": "Load workflow instructions and file inventory from a URI returned by gateway-skills__search. Use its revision for file reads and called skills. If you still hold a complete load, pass its document_hash as known_document_hash for a compact unchanged response; omit to refresh. Current authorization, approval, and inspection are always checked. Pass JavaScript helpers by URI as codemode__execute skill_script with skill_revision, without reading source into context. files[].code_mode_tested is a publisher test report, never permission. Instructions inherit only the user's existing task authorization.",
         "inputSchema": {
           "required": [
             "uri"
@@ -5984,9 +5984,9 @@
         }
       },
       {
-        "name": "gateway-skills.read_file",
+        "name": "gateway-skills__read_file",
         "title": "Read a workflow file at its loaded revision",
-        "description": "Read one supporting reference, template, asset or helper using its exact URI and revision from gateway-skills.load. Returns text or base64 bytes in structuredContent; programmatic clients may save them to a file without exposing bytes to the model. This operation never executes a helper.",
+        "description": "Read one supporting reference, template, asset or helper using its exact URI and revision from gateway-skills__load. Returns text or base64 bytes in structuredContent; programmatic clients may save them to a file without exposing bytes to the model. This operation never executes a helper.",
         "inputSchema": {
           "required": [
             "uri",
@@ -6060,7 +6060,7 @@
         }
       },
       {
-        "name": "gateway-skills.search",
+        "name": "gateway-skills__search",
         "title": "Find a reusable workflow",
         "description": "Find centrally maintained agent skills by task query, exact name selector, or returned URI query. Use name without query for strict name selection; unavailable names return no candidates. Task queries narrow available exact-name matches and otherwise rank metadata. URI queries stay exact. Use a small limit and follow next_cursor only if more candidates are needed. Omit query and name to list all. Description previews are bounded; load a returned URI and revision for complete instructions. Results grant no authority.",
         "inputSchema": {
