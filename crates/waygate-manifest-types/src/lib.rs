@@ -1917,23 +1917,6 @@ pub fn validate_manifest_invariants(m: &UpstreamManifest) -> Result<(), Upstream
             m.name,
         )));
     }
-    // Clients are shown tool names as `<server>__<tool>` and calls are routed
-    // by splitting a shown name at its first `__`, then selecting the server
-    // with exactly that name. A name with any other character would be shown
-    // differently from its real spelling, so two servers could share a shown
-    // name; one containing `__` or ending with `_` would make the split land
-    // inside it. Either way a shown name could select another server.
-    if waygate_core::shown_tool_name(&m.name) != m.name
-        || m.name.contains("__")
-        || m.name.ends_with('_')
-    {
-        return Err(UpstreamError::InvalidManifest(format!(
-            "upstream name `{}` must use only letters, digits, `_` and `-`, must not contain \
-             `__`, and must not end with `_`; clients are shown tool names as \
-             `<server>__<tool>`, so rename the upstream",
-            m.name,
-        )));
-    }
     // The inference plane's `llm` namespace is owned by the LLM model resolver
     // whenever the LLM path is active. An upstream named exactly `llm` would have
     // its tools rejected as unknown LLM models (a dead namespace) — reject it at
@@ -3506,37 +3489,6 @@ tools:
         }
         // A normal name still validates.
         assert!(validate_manifest_invariants(&base_manifest()).is_ok());
-    }
-
-    #[test]
-    fn validate_refuses_server_names_that_would_split_a_shown_tool_name_wrongly() {
-        for bad in [
-            "alpha__beta",
-            "alpha_",
-            "alpha beta",
-            "alpha:",
-            "alpha/beta",
-            "é",
-            "gateway-admin",
-        ] {
-            let mut manifest = base_manifest();
-            manifest.name = bad.to_owned();
-            assert!(
-                matches!(
-                    validate_manifest_invariants(&manifest),
-                    Err(UpstreamError::InvalidManifest(_))
-                ),
-                "`{bad}` must be refused"
-            );
-        }
-        for good in ["alpha_beta", "alpha-beta_gamma", "home_assistant_parents"] {
-            let mut manifest = base_manifest();
-            manifest.name = good.to_owned();
-            assert!(
-                validate_manifest_invariants(&manifest).is_ok(),
-                "`{good}` must be accepted"
-            );
-        }
     }
 
     #[test]

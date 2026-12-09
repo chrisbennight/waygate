@@ -122,21 +122,6 @@ pub const RESERVED_BUILTIN_NAMESPACES: &[&str] = &[
     DISCOVERY_BUILTIN_NAMESPACE,
 ];
 
-/// The form of a tool, server or namespace name that MCP clients are shown:
-/// every character outside `[A-Za-z0-9_-]` becomes `_`, because several
-/// clients and model APIs reject any other character in a tool name.
-pub fn shown_tool_name(name: &str) -> String {
-    name.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
 /// The inference plane's reserved model namespace. The OpenAI-compatible `/v1`
 /// routes build `(LLM_NAMESPACE, <model>)` invocations, and the LLM model
 /// resolver *owns* this namespace whenever the LLM path is active — an unknown

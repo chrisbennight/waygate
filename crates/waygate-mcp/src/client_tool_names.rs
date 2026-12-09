@@ -14,10 +14,11 @@
 //! name always means one real name, whatever upstreams are configured,
 //! connected or listing. A name is shown this way only when it reads back
 //! unchanged: it uses only letters, digits, `_`, `-` and `.`, contains no
-//! `__`, has no `_` next to a `.`, and does not begin or end with `.`.
-//! Upstream names are held to the same rule at load and may not end with `_`,
-//! and built-in namespaces already follow it, so the first `__` always ends
-//! the source. Any other tool is listed under its dotted name.
+//! `__`, has no `_` next to a `.`, and does not begin or end with `.`. Any
+//! other tool, including every tool of a server whose own name breaks the
+//! rule, is listed under its dotted name. Reading back turns the first `__`
+//! into the first `.`, which is where dispatch splits the source from the
+//! tool.
 
 /// What a `.` is written as in a shown name.
 pub const DOT: &str = "__";

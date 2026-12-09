@@ -94,8 +94,12 @@ date for the dotted form. The gateway reads a shown name back as the real
 name, every `__` as `.`, before authorization, audit, tasks, or routing see
 the call, so Cedar policies (`Tool::"server.tool"`), API-key `allowed_tools`,
 and audit records keep using the real name and need no change. A call by a
-shown name gets exactly the response the dotted name gets, including any
-refusal, and a refusal names only the name the client sent.
+shown name gets the same decision the dotted name gets, including any
+refusal, and a refusal names only the name the client sent. One difference in
+form remains: on stateless MCP 2026 requests, an early check can refuse a
+dotted call at the HTTP level (status 403, or 429 with `Retry-After`) before
+the request is parsed; a call by shown name gets the same refusal as a
+JSON-RPC error, with any backoff hint in its body.
 
 The mapping is exact in both directions and needs no catalog lookup, so a
 shown name always means the same single tool, whatever upstreams are
@@ -103,16 +107,10 @@ configured, connected, or listing. To keep it exact, a tool is shown this way
 only when its real name reads back unchanged: it uses only letters, digits,
 `_`, `-` and `.`, contains no `__`, and has no `_` next to a `.`. Any other
 tool, such as `garage.a:b` or `garage._private`, is listed under its dotted
-name, which clients that reject dots will drop.
-
-Upstream names must use only letters, digits, `_` and `-`, must not contain
-`__`, and must not end with `_`. A manifest set with any other upstream name is
-refused as a whole at load, so a gateway with such a name and no earlier valid
-configuration to fall back to will not start. Rename those upstreams before
-upgrading. A rename changes the upstream's dotted identity, so also update
-every Cedar policy, API-key `allowed_servers` and `allowed_tools` entry, and
-client configuration that names the old upstream; the "no change" above
-applies only to upstreams whose names already follow this rule.
+name, which clients that reject dots will drop. The same applies when the
+server name itself would not read back, for example `reports_`, whose tools
+would begin `reports_.`; rename such an upstream if clients that reject dots
+need its tools.
 
 The connection instructions and built-in tool descriptions write built-in tool
 names in their shown form.
@@ -122,7 +120,10 @@ Mode programs, and the names `codemode.search` and `codemode.describe` use,
 stay dotted: they are argument values, which these clients do not restrict.
 
 The earlier `GATEWAY_UNDERSCORE_TOOL_NAME_CLIENTS` setting is retired. If it
-is still set, startup logs a warning that it has no effect; remove it. A
+is still set, startup logs a warning that it has no effect; remove it. It
+showed built-ins with a single `_` (`codemode_search`); that spelling is no
+longer accepted, so update any client configuration that names a tool that
+way to the new shown name (`codemode__search`). A
 client with a hard limit on the number of tools may still want
 `GATEWAY_CODEMODE_ONLY_CLIENTS` (see
 [compact Code Mode-only clients](#compact-code-mode-only-clients)).

@@ -133,7 +133,14 @@ impl DiscoveryTools {
         params: SearchParams,
     ) -> Result<CallToolResult, McpError> {
         let query = params.query.trim();
-        if query.is_empty() || query.len() > MAX_QUERY_LENGTH {
+        // A query naming a tool by its shown name ranks like its dotted name,
+        // so an exact name match works in the spelling search returns. Its
+        // length is that of the dotted name, so every name search returns can
+        // be searched for.
+        let ranking_query = waygate_mcp::client_tool_names::real_name(query)
+            .filter(|_| !waygate_mcp::client_tool_names::is_real_name(query));
+        let measured = ranking_query.as_deref().unwrap_or(query);
+        if query.is_empty() || measured.len() > MAX_QUERY_LENGTH {
             return Err(McpError::invalid_params(
                 "`query` must contain between 1 and 256 UTF-8 bytes",
                 Some(json!({"error": "invalid_discovery_query"})),
@@ -158,11 +165,7 @@ impl DiscoveryTools {
         }
         let limit = params.limit.unwrap_or(DEFAULT_LIMIT);
         let visible = self.stable_visible_tools(principal).await?;
-        // A query naming a tool by its shown name ranks like its dotted name,
-        // so an exact name match works in the spelling search returns.
-        let ranking_query = waygate_mcp::client_tool_names::real_name(query)
-            .filter(|_| !waygate_mcp::client_tool_names::is_real_name(query));
-        let ranked = rank_visible_tools(ranking_query.as_deref().unwrap_or(query), visible);
+        let ranked = rank_visible_tools(measured, visible);
         let cursor_supplied = params.cursor.is_some();
         let page = paginate_search(
             ranked,
