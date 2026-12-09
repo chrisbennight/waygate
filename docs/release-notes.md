@@ -1,5 +1,33 @@
 # Release notes
 
+## 3.2.0
+
+- Every client is now shown tool names without dots, so clients that reject
+  dots, such as Google Antigravity, can use every tool directly. A tool's shown
+  name is its dotted name with each `.` written as `__`: `codemode.search` is
+  shown as `codemode__search` and `garage.buckets.list` as
+  `garage__buckets__list`. `tools/call` accepts either spelling and reads a
+  shown name back exactly, so authorization, policies, API-key allowlists,
+  audit and routing keep using the dotted name. A tool whose name would not
+  read back exactly keeps its dotted name. Discovery results, connection
+  instructions and built-in descriptions use the shown names. See
+  [clients that reject dots in tool names](tools-list.md#clients-that-reject-dots-in-tool-names).
+- Upgrade actions:
+  - Tool names change for every client. Claude Code shows a tool as, for
+    example, `mcp__<key>__garage__buckets__list` instead of
+    `mcp__<key>__garage_buckets_list`, so update saved permission rules that
+    name gateway tools. Dotted calls keep working.
+  - `GATEWAY_UNDERSCORE_TOOL_NAME_CLIENTS` is retired and has no effect;
+    startup logs a warning while it is set. Remove it, and update clients
+    configured with its single-underscore names (`codemode_search`) to the new
+    names (`codemode__search`).
+  - A gateway that uses this one as a Tier-C peer classifies tools by exact
+    name; update its manifest classifications and policies to the new names.
+  - During a rolling upgrade, replicas on an older release reject shown
+    names; upgrade all replicas together if that matters.
+- The stateless early authorization check also recognizes shown names.
+- This release requires no database migration.
+
 ## 3.1.5
 
 - MCP clients that reject dots in tool names, such as Google Antigravity, can
