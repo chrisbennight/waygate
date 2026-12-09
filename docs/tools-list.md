@@ -93,6 +93,13 @@ new names contain `__` (for example `garage__list`), so that gateway lists
 them as `<peer>.garage__list`, a dotted name that clients rejecting dots will
 drop.
 
+During a rolling upgrade, replicas still running an older release reject
+shown names, so a stateless client that lists tools on an upgraded replica and
+calls one by its shown name on an older replica gets an unavailable-tool error
+until every replica is upgraded. Dotted calls work on both. Upgrade all
+replicas together, or route a client's requests to one replica, if that gap
+matters.
+
 `tools/call` accepts either the shown name or the dotted name, with no end
 date for the dotted form. The gateway reads a shown name back as the real
 name, every `__` as `.`, before authorization, audit, tasks, or routing see
