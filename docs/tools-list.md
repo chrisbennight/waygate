@@ -98,30 +98,33 @@ records keep using the real name and need no change. A call by a shown name
 gets exactly the response the dotted name gets, including any refusal, and a
 refusal names only the name the client sent.
 
-The server is everything before the first `__`. An upstream whose shown name
-contains `__` or ends with `_` is refused at load, so that split is exact and
-never depends on which upstreams are configured, connected, or listing tools:
-a shown name can never reach another server. Within the server, the call
-reaches the one tool whose shown form matches the rest of the name. If the
-server's catalog cannot be read, lists no such tool, or is one the caller may
-not use, the call goes to that server under the rest of the name and gets
-that dotted call's answer, including a retryable outage error.
+The server is everything before the first `__`. Upstream names may use only
+letters, digits, `_` and `-`, must not contain `__`, and must not end with
+`_`; other names are refused at load. The server part of a shown name is
+therefore exactly one server's real name, and a shown name can only ever
+reach the server with exactly that name, whatever other upstreams are
+configured, connected, or listing tools.
 
-The gateway never guesses between tools or servers. A listed tool keeps its
-dotted name, and its shown name is refused on call, when:
+Within the server, a tool whose real name already uses only those characters
+is shown under that exact name, and a call by it goes to exactly that tool.
+Only a tool with other characters in its name, such as `buckets.list`, is
+looked up: the call reaches the one such tool whose shown form matches the
+rest of the name. If none matches, the server's catalog cannot be read, or the
+caller may not use the server, the call goes to that server under the rest of
+the name and gets that dotted call's answer, including a retryable outage
+error. A call by a shown name normally needs one single-tool catalog lookup;
+only tools with other characters need the server's catalog read.
 
-- another tool of the same server has the same shown form, such as `x.y` and
-  `x_y`; or
-- two servers have the same shown name, such as `a b` and `a_b`.
-
-Each `tools/list` that withholds a shown name logs a warning naming the tools
-involved. Rename a tool or server to give each a distinct shown name. These
-decisions use only configured server names and the tools the caller can see,
-so a listing reveals nothing about tools hidden from the caller. In the rare
-case that a hidden tool of the same server shares a listed tool's shown name,
-a call by that shown name is refused; the dotted name still works. An upstream
-whose shown name equals a built-in namespace's is refused at load, so
-built-in shown names are always available.
+The gateway never guesses between tools. A tool with other characters in its
+name keeps its dotted name, and its shown name is not used for it, when
+another listed tool of the same server has the same shown form: `x.y` keeps
+its dotted name when `x_y` exists, and `a.b` and `a:b` both keep theirs. Each
+`tools/list` that withholds a shown name logs a warning naming the tools
+involved. These decisions use only the tools the caller can see, so a listing
+reveals nothing about hidden tools. In the rare case that a hidden tool of the
+same server shares a listed tool's shown form, a call by that shown name is
+refused or reaches the hidden tool and is refused there; the dotted name still
+works.
 
 The connection instructions and built-in tool descriptions write built-in tool
 names in their shown form.

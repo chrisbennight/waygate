@@ -691,8 +691,8 @@ An upstream `name` cannot contain `.`. Downstream MCP calls use the public
 so reserving dots out of the server component is what makes every dotted
 identity round-trip to exactly one upstream tool. Clients are shown
 `<server>__<tool>` and calls split a shown name at its first `__`, so an
-upstream whose shown name contains `__` or ends with `_` is refused, as is one
-whose shown name equals a built-in namespace's; see
+upstream `name` must also use only letters, digits, `_` and `-`, must not
+contain `__`, and must not end with `_`; see
 [clients that reject dots in tool names](../tools-list.md#clients-that-reject-dots-in-tool-names).
 
 `validate_manifest_invariants` refuses an upstream whose `name` collides with

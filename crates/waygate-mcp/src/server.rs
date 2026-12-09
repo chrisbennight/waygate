@@ -1058,30 +1058,13 @@ impl GatewayServer {
     ) -> Option<String> {
         let sources =
             crate::client_tool_names::sources(&self.builtins, self.catalog.as_ref()).await;
-        let tenant = principal
-            .map(|principal| principal.tenant.as_str())
-            .unwrap_or(waygate_core::TenantId::DEFAULT);
-        crate::client_tool_names::real_name(received, &sources, |source| async move {
-            // A server the caller may not use is not read: the call goes on
-            // under the rest of the name and gets the dotted call's refusal.
-            if let Some(principal) = principal {
-                let is_builtin = self.builtins.iter().any(|b| b.namespace() == source);
-                if !is_builtin
-                    && (crate::authz::profile_blocks_server(principal, source)
-                        || !self.authz.may_discover_server(principal, source).await)
-                {
-                    return None;
-                }
-            }
-            crate::client_tool_names::source_tools(
-                &self.builtins,
-                self.catalog.as_ref(),
-                tenant,
-                source,
-            )
-            .await
-        })
-        .await
+        let lookup = crate::client_tool_names::CatalogLookup {
+            builtins: &self.builtins,
+            catalog: self.catalog.as_ref(),
+            authz: self.authz.as_ref(),
+            principal,
+        };
+        crate::client_tool_names::real_name(received, &sources, &lookup).await
     }
 
     /// Final instructions: every built-in tool the text names is written in

@@ -24,3 +24,10 @@ pub fn shown_tool_name(name: &str) -> String {
         None => part(name),
     }
 }
+
+/// Whether a dotted name already uses only allowed characters, so its shown
+/// name can only mean this tool.
+pub fn is_exactly_shown(name: &str) -> bool {
+    name.split_once('.')
+        .is_some_and(|(server, tool)| shown_tool_name(name) == format!("{server}__{tool}"))
+}

@@ -10,26 +10,31 @@
 //! catalog identity, authorization, policy, audit, tasks and routing keep
 //! using the real name.
 //!
-//! The source is everything before the first `__`. Manifest validation
-//! refuses upstream names whose shown form contains `__` or ends with `_`,
-//! and built-in namespaces have neither, so that split is exact and never
-//! depends on which upstreams are configured, connected or listing tools. A
-//! shown name can therefore never reach another source. Two sources with the
-//! same shown form (such as `a b` and `a_b`) are never guessed between.
+//! The source is everything before the first `__`. Upstream names may use
+//! only letters, digits, `_` and `-`, never contain `__` and never end with
+//! `_`, and built-in namespaces follow the same rule, so a shown source part
+//! is exactly one source's real name. The split never depends on which
+//! upstreams are configured, connected or listing tools, so a shown name can
+//! only ever reach the source with exactly that name.
 //!
-//! Within the source the call reaches the one tool whose shown form matches;
-//! two tools of one source with the same shown form are never guessed
-//! between. When the source's catalog cannot be read, lists no match, or is
-//! one the caller may not use, the call goes to that source under the rest of
-//! the name, so it gets exactly the answer that dotted call would.
+//! Within the source, a tool whose real name already uses only allowed
+//! characters is shown under that exact name, and a call by that name goes to
+//! exactly that tool. Only a tool with other characters in its name, such as
+//! `buckets.list`, needs a lookup: its shown form is matched among the
+//! source's tools, and two tools with the same shown form are never guessed
+//! between. When the lookup finds nothing, cannot read the catalog, or the
+//! source is one the caller may not use, the call goes to the source under the
+//! rest of the name, so it gets exactly the answer that dotted call would.
 //!
-//! A listed tool keeps its dotted name when another source has the same shown
-//! form or another listed tool of its source shares its shown name, so every
-//! shown name listed is one a call accepts. Those decisions use only
-//! configured names and the caller's own view, so a listing reveals nothing
-//! about tools the caller cannot see and reads no extra catalog state.
+//! A listed tool with other characters keeps its dotted name when another
+//! listed tool of its source has its shown form, so every shown name listed is
+//! one a call accepts. Those decisions use only the caller's own view, so a
+//! listing reveals nothing about tools the caller cannot see and reads no
+//! extra catalog state.
 
 use std::collections::{BTreeMap, HashMap};
+
+use async_trait::async_trait;
 
 pub use waygate_core::shown_tool_name as presented_name;
 
@@ -93,42 +98,115 @@ where
     matches.all(|other| other == first).then_some(first)
 }
 
+/// Whether `name` already uses only the characters clients accept, so it is
+/// shown unchanged.
+pub fn is_clean(name: &str) -> bool {
+    presented_name(name) == name
+}
+
+/// What resolving a shown name needs to know about the configured sources.
+#[async_trait]
+pub trait ToolLookup: Sync {
+    /// Whether the caller may use `source` at all. A source the caller may
+    /// not use is never read.
+    async fn usable(&self, source: &str) -> bool;
+    /// Whether `source` has a tool named exactly `tool`, in any state.
+    async fn exists(&self, source: &str, tool: &str) -> bool;
+    /// Every tool name `source` offers the caller's tenant, or `None` when
+    /// they cannot be read.
+    async fn tools(&self, source: &str) -> Option<Vec<String>>;
+}
+
 /// The real name `received` selects: a dotted name as given, or a name in the
-/// one source its shown source part names. Within the source it is the one
-/// tool whose shown form is the rest of the name. When `tools_of` gives no
-/// tools (`None`: unreadable, or a source the caller may not use) or none
-/// matches, it is the rest of the name in that source, so the call gets the
-/// same answer as that dotted call. `None` when no single source has the
-/// shown source part or two of its tools share the rest.
-pub async fn real_name<'s, F, Fut>(
+/// one source its shown source part names. Within the source it is the tool
+/// named exactly the rest of the name when one exists; otherwise the one tool
+/// with other characters whose shown form is the rest. When neither is found,
+/// the catalog cannot be read, or the caller may not use the source, it is the
+/// rest of the name in that source, so the call gets that dotted call's
+/// answer. `None` when no source has the shown source part or two tools share
+/// the rest.
+pub async fn real_name(
     received: &str,
-    sources: &'s [String],
-    tools_of: F,
-) -> Option<String>
-where
-    F: FnOnce(&'s str) -> Fut,
-    Fut: std::future::Future<Output = Option<Vec<String>>>,
-{
+    sources: &[String],
+    lookup: &dyn ToolLookup,
+) -> Option<String> {
     if is_real_name(received) {
         return Some(received.to_owned());
     }
     let (shown_source, rest) = split_shown(received)?;
     let source = source_for(shown_source, sources.iter().map(String::as_str))?;
-    let tools = tools_of(source).await.unwrap_or_default();
+    let forward = Some(format!("{source}.{rest}"));
+    if !lookup.usable(source).await || lookup.exists(source, rest).await {
+        return forward;
+    }
+    let tools = lookup.tools(source).await.unwrap_or_default();
     // A catalog may repeat one tool's row; only distinct names can clash.
     let mut matches = tools
         .iter()
-        .filter(|tool| presented_name(tool) == rest)
+        .filter(|tool| !is_clean(tool) && presented_name(tool) == rest)
         .map(String::as_str)
         .collect::<Vec<_>>();
     matches.sort_unstable();
     matches.dedup();
-    let tool = match matches.as_slice() {
-        [tool] => *tool,
-        [] => rest,
-        _ => return None,
-    };
-    Some(format!("{source}.{tool}"))
+    match matches.as_slice() {
+        [tool] => Some(format!("{source}.{tool}")),
+        [] => forward,
+        _ => None,
+    }
+}
+
+/// The lookup the gateway uses: built-in catalogs, the upstream catalog for
+/// the caller's tenant, and the caller's server-level profile and discovery
+/// decisions.
+pub struct CatalogLookup<'a> {
+    pub builtins: &'a [crate::builtin::SharedBuiltinTools],
+    pub catalog: &'a dyn crate::catalog::UpstreamCatalog,
+    pub authz: &'a dyn crate::authz::AuthzGate,
+    pub principal: Option<&'a waygate_oidc::Principal>,
+}
+
+impl CatalogLookup<'_> {
+    fn tenant(&self) -> &str {
+        self.principal
+            .map(|principal| principal.tenant.as_str())
+            .unwrap_or(waygate_core::TenantId::DEFAULT)
+    }
+}
+
+#[async_trait]
+impl ToolLookup for CatalogLookup<'_> {
+    async fn usable(&self, source: &str) -> bool {
+        if builtin_tools(self.builtins, source).is_some() {
+            return true;
+        }
+        match self.principal {
+            Some(principal) => {
+                !crate::authz::profile_blocks_server(principal, source)
+                    && self.authz.may_discover_server(principal, source).await
+            }
+            None => true,
+        }
+    }
+
+    async fn exists(&self, source: &str, tool: &str) -> bool {
+        use crate::catalog::{ResolvedInvocationTool, ToolRefusal};
+        if let Some(tools) = builtin_tools(self.builtins, source) {
+            return tools.iter().any(|name| name == tool);
+        }
+        !matches!(
+            self.catalog
+                .resolve_invocation_tool(self.tenant(), source, tool)
+                .await,
+            ResolvedInvocationTool::Refused {
+                reason: ToolRefusal::NotInCatalog,
+                ..
+            }
+        )
+    }
+
+    async fn tools(&self, source: &str) -> Option<Vec<String>> {
+        source_tools(self.builtins, self.catalog, self.tenant(), source).await
+    }
 }
 
 /// Names of every configured source: built-in namespaces and upstream
@@ -239,7 +317,10 @@ pub struct ShownNames {
 
 impl ShownNames {
     /// Decide the shown name of every real name in `listed`, logging each
-    /// one that keeps its dotted name and why.
+    /// one that keeps its dotted name and why. A tool whose name already uses
+    /// only allowed characters is always shown under it; a tool with other
+    /// characters is shown only when no other listed tool of its source has
+    /// the same shown form.
     pub fn new<'a, L>(listed: L, sources: &[String]) -> Self
     where
         L: IntoIterator<Item = &'a str>,
@@ -256,28 +337,45 @@ impl ShownNames {
         }
         let mut shown = HashMap::new();
         for (name, owners) in by_shown {
-            if owners.len() > 1 {
+            let exact: Vec<&str> = owners
+                .iter()
+                .copied()
+                .filter(|real| real.split_once('.').is_some_and(|(_, tool)| is_clean(tool)))
+                .collect();
+            let owner = match (exact.as_slice(), owners.as_slice()) {
+                ([exact], _) => *exact,
+                ([], [only]) => *only,
+                _ => {
+                    tracing::warn!(
+                        shown_name = %name,
+                        tools = ?owners,
+                        "tools sharing one shown name are listed under their dotted names only; \
+                         rename a tool to give each a distinct name"
+                    );
+                    continue;
+                }
+            };
+            for other in owners.iter().filter(|real| **real != owner) {
                 tracing::warn!(
                     shown_name = %name,
-                    tools = ?owners,
-                    "tools sharing one shown name are listed under their dotted names only; \
-                     rename a tool to give each a distinct name"
+                    tool = %other,
+                    owner = %owner,
+                    "tool is listed under its dotted name only because another tool is named \
+                     exactly as its shown name"
                 );
-                continue;
             }
-            let real = owners[0];
-            let source = real.split_once('.').map_or(real, |(source, _)| source);
+            let source = owner.split_once('.').map_or(owner, |(source, _)| source);
             let shown_source = split_shown(&name).map_or("", |(source, _)| source);
             if source_for(shown_source, sources.iter().map(String::as_str)) != Some(source) {
                 tracing::warn!(
                     shown_name = %name,
-                    tool = %real,
-                    "tool is listed under its dotted name only because another server has the \
-                     same shown name; rename a server to give each a distinct name"
+                    tool = %owner,
+                    "tool is listed under its dotted name only because its server name is not \
+                     one clients can be shown"
                 );
                 continue;
             }
-            shown.insert(real.to_owned(), name);
+            shown.insert(owner.to_owned(), name);
         }
         Self { shown }
     }
@@ -355,71 +453,107 @@ mod tests {
         assert_eq!(unique_match("x_y", ["z"]), None);
     }
 
+    /// A fixed set of sources and their tools; `None` tools mean the
+    /// catalog cannot be read, and `blocked` sources may not be used.
+    struct Fixture {
+        tools: Vec<(&'static str, Option<Vec<String>>)>,
+        blocked: Vec<&'static str>,
+    }
+
+    #[async_trait]
+    impl ToolLookup for Fixture {
+        async fn usable(&self, source: &str) -> bool {
+            !self.blocked.contains(&source)
+        }
+        async fn exists(&self, source: &str, tool: &str) -> bool {
+            self.tools(source)
+                .await
+                .is_some_and(|tools| tools.iter().any(|name| name == tool))
+        }
+        async fn tools(&self, source: &str) -> Option<Vec<String>> {
+            self.tools
+                .iter()
+                .find(|(name, _)| *name == source)
+                .and_then(|(_, tools)| tools.clone())
+        }
+    }
+
+    fn fixture() -> Fixture {
+        Fixture {
+            tools: vec![
+                (
+                    "garage",
+                    Some(owned(&[
+                        "buckets.list",
+                        "buckets.list",
+                        "x.y",
+                        "x_y",
+                        "a.b",
+                        "a:b",
+                    ])),
+                ),
+                ("docs", Some(owned(&["archive_delete"]))),
+                ("docs_archive", Some(owned(&["delete"]))),
+                ("down", None),
+                ("empty", Some(Vec::new())),
+                ("private", Some(owned(&["secret.op"]))),
+            ],
+            blocked: vec!["private"],
+        }
+    }
+
     #[tokio::test]
     async fn a_shown_name_maps_only_within_the_source_it_names() {
-        let sources = owned(&["garage", "docs", "docs_archive"]);
-        let tools = |source: &str| {
-            let tools = match source {
-                "garage" => Some(owned(&["buckets.list", "buckets.list", "x.y", "x_y"])),
-                "docs" => Some(owned(&["archive_delete"])),
-                "docs_archive" => Some(owned(&["delete"])),
-                _ => None,
-            };
-            async move { tools }
+        let sources = owned(&["garage", "docs", "docs_archive", "down", "empty", "private"]);
+        let lookup = fixture();
+        let real = |name: &'static str| {
+            let sources = sources.clone();
+            let lookup = &lookup;
+            async move { real_name(name, &sources, lookup).await }
         };
         assert_eq!(
-            real_name("garage__buckets_list", &sources, tools)
-                .await
-                .as_deref(),
+            real("garage__buckets_list").await.as_deref(),
             Some("garage.buckets.list")
         );
         assert_eq!(
-            real_name("garage.anything", &sources, tools)
-                .await
-                .as_deref(),
+            real("garage.anything").await.as_deref(),
             Some("garage.anything")
         );
-        assert_eq!(real_name("garage__x_y", &sources, tools).await, None);
+        // A tool named exactly the rest of the name wins over one whose
+        // shown form only matches it.
+        assert_eq!(real("garage__x_y").await.as_deref(), Some("garage.x_y"));
+        // Two tools with other characters share `a_b`: never guessed.
+        assert_eq!(real("garage__a_b").await, None);
         // `docs` and `docs_archive` are told apart by the separator, so
         // adding or removing one never moves the other's names.
         assert_eq!(
-            real_name("docs__archive_delete", &sources, tools)
-                .await
-                .as_deref(),
+            real("docs__archive_delete").await.as_deref(),
             Some("docs.archive_delete")
         );
         assert_eq!(
-            real_name("docs_archive__delete", &sources, tools)
-                .await
-                .as_deref(),
+            real("docs_archive__delete").await.as_deref(),
             Some("docs_archive.delete")
         );
         let without_docs = owned(&["garage", "docs_archive"]);
         assert_eq!(
-            real_name("docs__archive_delete", &without_docs, tools).await,
+            real_name("docs__archive_delete", &without_docs, &lookup).await,
             None
         );
         // No configured source, or no separator.
-        assert_eq!(real_name("unknown__tool", &sources, tools).await, None);
-        assert_eq!(
-            real_name("garage_buckets_list", &sources, tools).await,
-            None
-        );
-        // A source that cannot be read, may not be used, or lists nothing
-        // right now is still the only place the name can go: the call is
+        assert_eq!(real("unknown__tool").await, None);
+        assert_eq!(real("garage_buckets_list").await, None);
+        // A source that cannot be read, lists nothing right now, or may not
+        // be used is still the only place the name can go: the call is
         // forwarded there under the rest of the name and gets that dotted
-        // call's answer.
-        let unreadable = |_: &str| async { None };
+        // call's answer, without reading a catalog the caller may not use.
         assert_eq!(
-            real_name("garage__buckets_list", &sources, unreadable)
-                .await
-                .as_deref(),
-            Some("garage.buckets_list")
+            real("down__buckets_list").await.as_deref(),
+            Some("down.buckets_list")
         );
-        let empty = |_: &str| async { Some(Vec::new()) };
+        assert_eq!(real("empty__ping").await.as_deref(), Some("empty.ping"));
         assert_eq!(
-            real_name("garage__ping", &sources, empty).await.as_deref(),
-            Some("garage.ping")
+            real("private__secret_op").await.as_deref(),
+            Some("private.secret_op")
         );
     }
 
@@ -437,6 +571,8 @@ mod tests {
                 "garage.buckets.list",
                 "garage.x.y",
                 "garage.x_y",
+                "garage.a.b",
+                "garage.a:b",
                 "home_assistant.parents_get_state",
                 "home_assistant_parents.get_state",
                 "a b.tool",
@@ -447,8 +583,11 @@ mod tests {
             names.shown("garage.buckets.list"),
             Some("garage__buckets_list")
         );
+        // The exactly named tool keeps the shown name; the other is dotted.
+        assert_eq!(names.shown("garage.x_y"), Some("garage__x_y"));
         assert_eq!(names.shown("garage.x.y"), None);
-        assert_eq!(names.shown("garage.x_y"), None);
+        assert_eq!(names.shown("garage.a.b"), None);
+        assert_eq!(names.shown("garage.a:b"), None);
         assert_eq!(
             names.shown("home_assistant.parents_get_state"),
             Some("home_assistant__parents_get_state")
@@ -494,11 +633,11 @@ mod tests {
             .finish();
         let sources = owned(&["a", "garage"]);
         tracing::subscriber::with_default(subscriber, || {
-            ShownNames::new(["a.x.y", "a.x_y", "garage.list"], &sources);
+            ShownNames::new(["a.x.y", "a.x:y", "garage.list"], &sources);
         });
         let logged = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
         assert_eq!(logged.lines().count(), 1, "{logged}");
-        for expected in ["WARN", "a__x_y", "a.x.y", "a.x_y"] {
+        for expected in ["WARN", "a__x_y", "a.x.y", "a.x:y"] {
             assert!(logged.contains(expected), "{expected} missing: {logged}");
         }
         assert!(!logged.contains("garage"), "{logged}");

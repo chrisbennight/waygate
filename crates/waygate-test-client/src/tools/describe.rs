@@ -14,13 +14,19 @@ pub async fn run(ctx: &Context, args: DescribeArgs) -> Result<()> {
     let listed = client.list_all_tools().await.context("list tools");
     let _ = client.cancel().await;
 
-    // A dotted name is listed under its shown name unless that name is not
-    // available.
-    let shown = crate::gateway::shown_tool_name(&args.name);
+    // Match exactly: a shown name can stand for more than one dotted name,
+    // so a dotted name is never matched through it.
     let tool = listed?
         .into_iter()
-        .find(|tool| tool.name == args.name || tool.name == shown)
-        .with_context(|| format!("`{}` is not in the tools/list result", args.name))?;
+        .find(|tool| tool.name == args.name)
+        .with_context(|| {
+            let shown = crate::gateway::shown_tool_name(&args.name);
+            format!(
+                "`{}` is not in the tools/list result; the gateway lists tools as \
+                 `<server>__<tool>`, so try `{shown}`",
+                args.name
+            )
+        })?;
     if ctx.json {
         output::print_json(&tool)?;
     } else {

@@ -1055,12 +1055,6 @@ fn validate_resource_claim_set(
     Ok(())
 }
 
-/// Whether an upstream named `name` would be shown to clients under built-in
-/// `namespace`'s name.
-fn shown_name_reaches_builtin(name: &str, namespace: &str) -> bool {
-    waygate_core::shown_tool_name(name) == waygate_core::shown_tool_name(namespace)
-}
-
 /// Map an upstream `name` to its canonical manifest filename
 /// (`<name>.yaml`), refusing any name that isn't a single safe path
 /// component. Centralised so the write path (and any future reader that
@@ -1902,10 +1896,6 @@ pub fn validate_manifest_invariants(m: &UpstreamManifest) -> Result<(), Upstream
                 || m.name
                     .strip_prefix(*reserved)
                     .is_some_and(|rest| rest.starts_with('.'))
-                // Clients are shown `<source>__<tool>` with other characters
-                // replaced by `_`, so an upstream must not be shown under a
-                // built-in's name either.
-                || shown_name_reaches_builtin(&m.name, reserved)
         })
     {
         return Err(UpstreamError::InvalidManifest(format!(
@@ -1928,14 +1918,19 @@ pub fn validate_manifest_invariants(m: &UpstreamManifest) -> Result<(), Upstream
         )));
     }
     // Clients are shown tool names as `<server>__<tool>` and calls are routed
-    // by splitting a shown name at its first `__`. A server whose shown name
-    // contained `__` or ended with `_` would make that split land inside the
-    // server name, so a shown name could select another server.
-    let shown = waygate_core::shown_tool_name(&m.name);
-    if shown.contains("__") || shown.ends_with('_') {
+    // by splitting a shown name at its first `__`, then selecting the server
+    // with exactly that name. A name with any other character would be shown
+    // differently from its real spelling, so two servers could share a shown
+    // name; one containing `__` or ending with `_` would make the split land
+    // inside it. Either way a shown name could select another server.
+    if waygate_core::shown_tool_name(&m.name) != m.name
+        || m.name.contains("__")
+        || m.name.ends_with('_')
+    {
         return Err(UpstreamError::InvalidManifest(format!(
-            "upstream name `{}` is shown to clients as `{shown}`, which contains `__` or ends \
-             with `_`; tool names are shown as `<server>__<tool>`, so rename the upstream",
+            "upstream name `{}` must use only letters, digits, `_` and `-`, must not contain \
+             `__`, and must not end with `_`; clients are shown tool names as \
+             `<server>__<tool>`, so rename the upstream",
             m.name,
         )));
     }
@@ -3518,8 +3513,10 @@ tools:
         for bad in [
             "alpha__beta",
             "alpha_",
-            "alpha _beta",
+            "alpha beta",
             "alpha:",
+            "alpha/beta",
+            "é",
             "gateway-admin",
         ] {
             let mut manifest = base_manifest();

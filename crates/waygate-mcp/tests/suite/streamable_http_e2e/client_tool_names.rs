@@ -112,16 +112,16 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
     let http = reqwest::Client::new();
 
     // Lists arrive sorted by the names the client receives. `demo.x.y` and
-    // `demo.x_y` share the shown name `demo__x_y`, so both keep their dotted
-    // names.
+    // `demo.x_y` share the shown name `demo__x_y`; the tool named exactly
+    // `x_y` keeps it and `demo.x.y` keeps its dotted name.
     let expected_names: Vec<String> = [
         "codemode0__ping",
         "codemode__search",
         "demo.x.y",
-        "demo.x_y",
         "demo__buckets_list",
         "demo__echo",
         "demo__weird_name_1",
+        "demo__x_y",
     ]
     .map(str::to_owned)
     .to_vec();
@@ -156,7 +156,7 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
         assert_eq!(stateless_names, expected_names, "{client} stateless list");
         for name in &stateless_names {
             assert!(
-                is_valid_shown_name(name) || name.starts_with("demo.x"),
+                is_valid_shown_name(name) || name == "demo.x.y",
                 "{name} is listed with a character some clients reject"
             );
         }
@@ -183,8 +183,8 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             "{client} stateless instructions"
         );
 
-        // Shown and dotted names reach the same tool; tools sharing a shown
-        // name stay callable by their dotted names.
+        // Shown and dotted names reach the same tool; a tool that lost its
+        // shown name stays callable by its dotted name.
         for (name, answer) in [
             ("codemode.search", "builtin search"),
             ("codemode__search", "builtin search"),
@@ -194,6 +194,7 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             ("demo__weird_name_1", "called demo.weird name/1"),
             ("demo.x.y", "called demo.x.y"),
             ("demo.x_y", "called demo.x_y"),
+            ("demo__x_y", "called demo.x_y"),
         ] {
             let called = legacy.call_tool(CallToolRequestParams::new(name)).await;
             let called_ok = called.as_ref().is_ok_and(|result| {
@@ -220,22 +221,11 @@ async fn every_client_sees_and_calls_tools_by_their_shown_names() {
             );
         }
 
-        // A name that matches no listed tool of its server reaches that
-        // server under the rest of the name, so it gets the dotted call's
-        // answer; this fixture accepts any `demo` tool.
-        let forwarded = legacy
-            .call_tool(CallToolRequestParams::new("demo__missing"))
-            .await
-            .unwrap();
-        assert_eq!(
-            forwarded.content[0].as_text().unwrap().text,
-            "called demo.missing"
-        );
-
-        // A shared shown name is never guessed, and a shown name no server
-        // owns answers like an unknown dotted name, naming only what the
-        // client sent.
-        for name in ["demo__x_y", "missing_tool"] {
+        // A name that matches no tool of its server reaches that server
+        // under the rest of the name and gets the dotted call's refusal, and
+        // a shown name no server owns answers like an unknown dotted name.
+        // Both name only what the client sent.
+        for name in ["demo__missing", "missing_tool", "nobody__ping"] {
             let missing = stateless_response_json(
                 stateless_post(
                     &http,

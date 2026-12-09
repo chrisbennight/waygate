@@ -344,26 +344,13 @@ impl AuthorizedCatalog {
     pub async fn real_name(&self, principal: &Principal, name: &str) -> Option<String> {
         let builtins = self.builtins.snapshot();
         let sources = crate::client_tool_names::sources(&builtins, self.catalog.as_ref()).await;
-        let builtins_ref = &builtins;
-        crate::client_tool_names::real_name(name, &sources, |source| async move {
-            // A server the caller may not use is not read; inspection of the
-            // forwarded name then gives the dotted name's answer.
-            let is_builtin = builtins_ref.iter().any(|b| b.namespace() == source);
-            if !is_builtin
-                && (profile_blocks_server(principal, source)
-                    || !self.authz.may_discover_server(principal, source).await)
-            {
-                return None;
-            }
-            crate::client_tool_names::source_tools(
-                builtins_ref,
-                self.catalog.as_ref(),
-                principal.tenant.as_str(),
-                source,
-            )
-            .await
-        })
-        .await
+        let lookup = crate::client_tool_names::CatalogLookup {
+            builtins: &builtins,
+            catalog: self.catalog.as_ref(),
+            authz: self.authz.as_ref(),
+            principal: Some(principal),
+        };
+        crate::client_tool_names::real_name(name, &sources, &lookup).await
     }
 
     pub fn discovery_error_generation(&self) -> u64 {

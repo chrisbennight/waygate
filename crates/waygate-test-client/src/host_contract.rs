@@ -38,15 +38,23 @@ pub async fn run(ctx: &Context, args: HostContractArgs) -> Result<()> {
             .list_tools(Default::default())
             .await
             .context("list standard MCP tools")?;
-        require_listed_tool(&listed.tools, &args.tool)?;
+        let listed_name = require_listed_tool(&listed.tools, &args.tool)?;
 
-        // Call by the exact dotted name, so a different tool that shares the
-        // listed name can never answer for the requested one.
-        let params = CallToolRequestParams::new(args.tool.clone()).with_arguments(arguments);
+        // Call by the listed name, as a host would, when that name can only
+        // mean the requested tool: a dotted name that already uses only
+        // allowed characters is shown as `<server>__<tool>` and a call by
+        // that name goes to exactly that tool. Otherwise call by the dotted
+        // name, so a different tool sharing the shown name never answers.
+        let call_name = if crate::gateway::is_exactly_shown(&args.tool) {
+            listed_name
+        } else {
+            args.tool.clone()
+        };
+        let params = CallToolRequestParams::new(call_name.clone()).with_arguments(arguments);
         let result = client
             .call_tool(params)
             .await
-            .with_context(|| format!("directly call {}", args.tool))?;
+            .with_context(|| format!("directly call {call_name}"))?;
         if result.is_error.unwrap_or(false) {
             anyhow::bail!("direct tool call returned isError=true");
         }
@@ -142,6 +150,15 @@ mod tests {
         assert!(validate_tool_name("ping").is_err());
         assert!(validate_tool_name(".ping").is_err());
         assert!(validate_tool_name("modern-smoke.").is_err());
+    }
+
+    #[test]
+    fn only_already_valid_names_are_called_by_their_shown_name() {
+        assert!(crate::gateway::is_exactly_shown("modern-smoke.ping"));
+        assert!(crate::gateway::is_exactly_shown("garage.x_y"));
+        assert!(!crate::gateway::is_exactly_shown("garage.x.y"));
+        assert!(!crate::gateway::is_exactly_shown("garage.a:b"));
+        assert!(!crate::gateway::is_exactly_shown("ping"));
     }
 
     #[test]

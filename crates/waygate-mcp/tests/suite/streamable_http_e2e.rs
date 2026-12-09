@@ -174,6 +174,17 @@ impl UpstreamCatalog for DemoCatalog {
         server: &str,
         tool_name: &str,
     ) -> waygate_mcp::catalog::ResolvedInvocationTool {
+        // With a fixed tool list, an unlisted name is unknown, as the live
+        // catalog reports it.
+        if let Some(names) = &self.tool_names {
+            if !names.read().await.iter().any(|name| name == tool_name) {
+                return waygate_mcp::catalog::ResolvedInvocationTool::refused(
+                    server,
+                    tool_name,
+                    waygate_mcp::catalog::ToolRefusal::NotInCatalog,
+                );
+            }
+        }
         waygate_mcp::catalog::ResolvedInvocationTool::Ready(
             waygate_mcp::catalog::InvocationToolSnapshot::manifest_fallback_with_input_schema(
                 self.tool_facts(server, tool_name),
