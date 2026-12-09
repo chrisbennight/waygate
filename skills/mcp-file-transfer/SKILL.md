@@ -1,6 +1,6 @@
 ---
 name: mcp-file-transfer
-description: Move a file to or from an MCP gateway without its bytes entering model context, using the `mcp-files` helper. Use when a tool needs a file you have on disk, when a tool returned an `mcp-file://gateway/...` address you need to fetch, or when you are about to paste file contents into a tool argument. Trigger on "upload this file to the gateway", "attach this file to that tool call", "download the file the tool returned", "mcp-file:// URI", "gateway-files.prepare_upload", "gateway-files.prepare_download", "gateway-files.upload_status", or noticing that a file's contents are about to become a tool argument.
+description: Move a file to or from an MCP gateway without its bytes entering model context, using the `mcp-files` helper. Use when a tool needs a file you have on disk, when a tool returned an `mcp-file://gateway/...` address you need to fetch, or when you are about to paste file contents into a tool argument. Trigger on "upload this file to the gateway", "attach this file to that tool call", "download the file the tool returned", "mcp-file:// URI", "gateway-files__prepare_upload", "gateway-files__prepare_download", "gateway-files__upload_status", or noticing that a file's contents are about to become a tool argument.
 license: Apache-2.0
 metadata:
   source: waygate
@@ -33,7 +33,7 @@ mcp-files thumbprint
 Prints a short fingerprint. It is stable, so you can reuse it; run it again
 rather than remembering it across sessions.
 
-Then call `gateway-files.prepare_upload` with:
+Then call `gateway-files__prepare_upload` with:
 
 - `helper_jkt` — the fingerprint from above
 - `name`, `mime_type`, `size` — whatever you know; all optional
@@ -51,14 +51,14 @@ forward. Not the bytes, not the local path, not anything else from the result.
 Use the address wherever the next tool wants the file.
 
 If the helper reports that the upload outcome is unknown, retain the URI named
-in the error and call `gateway-files.upload_status` before preparing another
+in the error and call `gateway-files__upload_status` before preparing another
 upload. `ready` means the file was published. `prepared` or `in_progress` means
 do not duplicate it yet. A new upload can be prepared after `failed` or
 `expired`.
 
 ## Download
 
-`mcp-files thumbprint`, then `gateway-files.prepare_download` with the
+`mcp-files thumbprint`, then `gateway-files__prepare_download` with the
 `mcp-file://` address and that fingerprint, then:
 
 ```
