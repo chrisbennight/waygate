@@ -23,11 +23,16 @@
   - `GATEWAY_UNDERSCORE_TOOL_NAME_CLIENTS` is retired and has no effect;
     startup logs a warning while it is set. Remove it, and update clients
     configured with its single-underscore names (`codemode_search`) to the new
-    names (`codemode__search`).
+    names (`codemode__search`). A client that 3.1.5 also paired with
+    `GATEWAY_CODEMODE_ONLY_CLIENTS` still lists only built-ins; remove it from
+    that setting if it should list upstream tools directly.
   - Another gateway that uses this one as an upstream, whether as a Tier-C
     peer or an ordinary upstream connection, classifies tools by exact name;
     update its manifest classifications and policies to the new names, or
-    those tools drop out of its catalog.
+    those tools drop out of its catalog. Where it pins tool contracts by
+    behavior hash (`mcp_annotations`), the name is part of the hashed contract,
+    so approve the renamed tools again. It lists them under dotted names such
+    as `<peer>.garage__buckets__list`, which clients that reject dots drop.
   - During a rolling upgrade, replicas on an older release reject shown
     names; upgrade all replicas together if that matters.
 - The stateless early authorization check also recognizes shown names.
