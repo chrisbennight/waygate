@@ -99,11 +99,11 @@ name, every `__` as `.`, before authorization, audit, tasks, or routing see
 the call, so Cedar policies (`Tool::"server.tool"`), API-key `allowed_tools`,
 and audit records keep using the real name and need no change. A call by a
 shown name gets the same decision the dotted name gets, including any
-refusal, and a refusal names only the name the client sent. One difference in
-form remains: on stateless MCP 2026 requests, an early check can refuse a
-dotted call at the HTTP level (status 403, or 429 with `Retry-After`) before
-the request is parsed; a call by shown name gets the same refusal as a
-JSON-RPC error, with any backoff hint in its body.
+refusal, and a refusal's `tool` field names only the name the client sent. On
+stateless MCP 2026 requests, the early check that can refuse a call at the
+HTTP level (status 403, or 429 with `Retry-After`) before the request is
+parsed reads a shown name back the same way, so both spellings get the same
+early refusal.
 
 The mapping is exact in both directions and needs no catalog lookup, so a
 shown name always means the same single tool, whatever upstreams are

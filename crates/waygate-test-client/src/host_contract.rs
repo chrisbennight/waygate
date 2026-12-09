@@ -34,13 +34,14 @@ pub async fn run(ctx: &Context, args: HostContractArgs) -> Result<()> {
     let started = Instant::now();
 
     let outcome = async {
+        // Read every page: the requested tool can be anywhere in the catalog.
         let listed = client
-            .list_tools(Default::default())
+            .list_all_tools()
             .await
             .context("list standard MCP tools")?;
         // Call by the listed name, as a host would. A shown name reads back
         // as exactly one dotted name, so it can only reach the requested tool.
-        let call_name = require_listed_tool(&listed.tools, &args.tool)?;
+        let call_name = require_listed_tool(&listed, &args.tool)?;
         let params = CallToolRequestParams::new(call_name.clone()).with_arguments(arguments);
         let result = client
             .call_tool(params)
