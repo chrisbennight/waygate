@@ -43,18 +43,16 @@ pub async fn run(ctx: &Context, report: &mut Report) {
             return;
         }
     };
-    let server = listed.tools.iter().find_map(|t| {
-        t.name
-            .split_once('.')
-            .map(|(server, _)| server)
-            .filter(|server| !server.is_empty())
-    });
-    match server {
-        Some(server) => prefix_routing_check(&client, server, report).await,
-        None => report.skip(
-            "heavy.prefix_routing",
-            "tools/list returned no `<server>.<tool>` names",
-        ),
+    // Gateway tools are listed under names without dots; a listed name
+    // with an unknown suffix still belongs to the listed tool's server.
+    let names: Vec<String> = listed
+        .tools
+        .iter()
+        .map(|tool| tool.name.to_string())
+        .collect();
+    match names.first() {
+        Some(name) => prefix_routing_check(&client, name, &names, report).await,
+        None => report.skip("heavy.prefix_routing", "tools/list returned no tools"),
     }
 
     let _ = client.cancel().await;
@@ -62,12 +60,30 @@ pub async fn run(ctx: &Context, report: &mut Report) {
     refresh_round_trip_check(ctx, &auth, report).await;
 }
 
-async fn prefix_routing_check(client: &Client, server: &str, report: &mut Report) {
+async fn prefix_routing_check(
+    client: &Client,
+    listed: &str,
+    names: &[String],
+    report: &mut Report,
+) {
     let label = "heavy.prefix_routing";
     let start = Instant::now();
-    // `<server>.__nope__` should be routed to <server> but return a
-    // tool-not-found response — not a gateway-level 500.
-    let tool = format!("{server}.__nope__");
+    // An unknown tool on a listed tool's server should be routed to that
+    // server but return a tool-not-found response — not a gateway-level
+    // 500. Shown names are `<server>__<tool>`; dotted ones `<server>.<tool>`.
+    // The probe name must never be a listed tool, or the probe would run it.
+    // A shown name stands for the dotted name with each `__` as `.`, so the
+    // probe is chosen in dotted form and compared with every listed name in
+    // that form.
+    let server = listed
+        .split_once('.')
+        .or_else(|| listed.split_once("__"))
+        .map_or(listed, |(server, _)| server);
+    let listed_dotted: Vec<String> = names.iter().map(|name| name.replace("__", ".")).collect();
+    let mut tool = format!("{server}.waygate-probe-unknown");
+    while names.contains(&tool) || listed_dotted.contains(&tool) {
+        tool.push_str("-x");
+    }
     let params = CallToolRequestParams::new(tool);
     match client.call_tool(params).await {
         Ok(r) if r.is_error.unwrap_or(false) => report.pass(label, start.elapsed()),

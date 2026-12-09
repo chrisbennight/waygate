@@ -174,6 +174,17 @@ impl UpstreamCatalog for DemoCatalog {
         server: &str,
         tool_name: &str,
     ) -> waygate_mcp::catalog::ResolvedInvocationTool {
+        // With a fixed tool list, an unlisted name is unknown, as the live
+        // catalog reports it.
+        if let Some(names) = &self.tool_names {
+            if !names.read().await.iter().any(|name| name == tool_name) {
+                return waygate_mcp::catalog::ResolvedInvocationTool::refused(
+                    server,
+                    tool_name,
+                    waygate_mcp::catalog::ToolRefusal::NotInCatalog,
+                );
+            }
+        }
         waygate_mcp::catalog::ResolvedInvocationTool::Ready(
             waygate_mcp::catalog::InvocationToolSnapshot::manifest_fallback_with_input_schema(
                 self.tool_facts(server, tool_name),
@@ -412,7 +423,7 @@ async fn streamable_http_initialize_list_call_round_trip() {
     let names: Vec<&str> = listed.tools.iter().map(|t| t.name.as_ref()).collect();
     assert_eq!(
         names,
-        vec!["demo.echo"],
+        vec!["demo__echo"],
         "a new legacy session lists the full authorized catalog",
     );
 
@@ -463,7 +474,7 @@ async fn codex_catalog_lists_and_directly_invokes_mutations() {
         .await
         .expect("Codex tools/list");
     let names: Vec<_> = listed.tools.iter().map(|tool| tool.name.as_ref()).collect();
-    for expected in ["demo.api.get", "demo.api.mutate", "demo.api.destroy"] {
+    for expected in ["demo__api__get", "demo__api__mutate", "demo__api__destroy"] {
         assert!(
             names.contains(&expected),
             "Codex must receive a callable declaration for {expected}: {names:?}"
@@ -508,7 +519,7 @@ async fn codex_direct_mutation_returns_structured_step_up_error_without_scope() 
         listed
             .tools
             .iter()
-            .any(|tool| tool.name.as_ref() == "demo.api.mutate"),
+            .any(|tool| tool.name.as_ref() == "demo__api__mutate"),
         "a step-up-capable operation must remain discoverable"
     );
 
@@ -561,8 +572,8 @@ async fn codemode_only_client_allowlist_hides_upstream_declarations() {
         .peer_info()
         .and_then(|info| info.instructions.clone())
         .expect("compact legacy initialize returns instructions");
-    assert!(compact_instructions.contains("codemode.search"));
-    assert!(compact_instructions.contains("codemode.execute"));
+    assert!(compact_instructions.contains("codemode__search"));
+    assert!(compact_instructions.contains("codemode__execute"));
     let compact_names: Vec<String> = compact_client
         .list_tools(Default::default())
         .await
@@ -571,10 +582,10 @@ async fn codemode_only_client_allowlist_hides_upstream_declarations() {
         .into_iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    assert!(compact_names.contains(&"codemode.execute".to_owned()));
-    assert!(compact_names.contains(&"codemode.resume".to_owned()));
+    assert!(compact_names.contains(&"codemode__execute".to_owned()));
+    assert!(compact_names.contains(&"codemode__resume".to_owned()));
     assert!(
-        !compact_names.iter().any(|name| name.starts_with("demo.")),
+        !compact_names.iter().any(|name| name.starts_with("demo")),
         "matching client must receive gateway built-ins without upstream declarations: {compact_names:?}"
     );
     let called = compact_client
@@ -598,9 +609,9 @@ async fn codemode_only_client_allowlist_hides_upstream_declarations() {
         .into_iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    assert!(full_names.contains(&"codemode.execute".to_owned()));
+    assert!(full_names.contains(&"codemode__execute".to_owned()));
     assert!(
-        full_names.contains(&"demo.echo".to_owned()),
+        full_names.contains(&"demo__echo".to_owned()),
         "non-matching legacy client must receive the full catalog: {full_names:?}"
     );
 
@@ -1617,7 +1628,7 @@ async fn stateless_request_is_served_without_a_session() {
         "2026-07-28 results carry resultType; got: {body}"
     );
     assert!(
-        body.contains("demo.echo"),
+        body.contains("demo__echo"),
         "the stable catalog serves statelessly; got: {body}"
     );
 
@@ -1655,7 +1666,7 @@ async fn stateless_tools_list_is_stable_across_upstream_reorder() {
             .as_array()
             .expect("tools array")
             .iter()
-            .any(|tool| tool["name"] == "demo.echo"),
+            .any(|tool| tool["name"] == "demo__echo"),
         "the stable 2026 list includes admitted direct tools: {before}"
     );
     let before_names: Vec<_> = before["result"]["tools"]
@@ -1666,7 +1677,7 @@ async fn stateless_tools_list_is_stable_across_upstream_reorder() {
         .collect();
     assert_eq!(
         before_names,
-        vec!["demo.alpha", "demo.echo", "demo.zeta"],
+        vec!["demo__alpha", "demo__echo", "demo__zeta"],
         "the full projection uses canonical qualified-name order",
     );
 
@@ -1770,7 +1781,7 @@ async fn stateless_tools_list_pages_one_catalog_view_while_legacy_stays_complete
         .map(|tool| tool["name"].as_str().expect("tool name"))
         .collect();
     let expected: Vec<_> = (0..75)
-        .map(|index| format!("demo.tool-{index:03}"))
+        .map(|index| format!("demo__tool-{index:03}"))
         .collect();
     assert_eq!(
         all_names, expected,
@@ -1809,7 +1820,7 @@ async fn stateless_tools_list_pages_one_catalog_view_while_legacy_stays_complete
         .map(|tool| tool["name"].as_str().expect("tool name"))
         .collect();
     assert!(
-        !fresh_names.contains(&"demo.tool-000"),
+        !fresh_names.contains(&"demo__tool-000"),
         "a new traversal reflects the changed catalog",
     );
 
@@ -1887,12 +1898,12 @@ async fn stateless_codemode_only_client_gets_compact_catalog_and_guidance() {
         .expect("matching tools array");
     assert!(matched_tools
         .iter()
-        .any(|tool| tool["name"] == "codemode.execute"));
+        .any(|tool| tool["name"] == "codemode__execute"));
     assert!(
         !matched_tools.iter().any(|tool| {
             tool["name"]
                 .as_str()
-                .is_some_and(|name| name.starts_with("demo."))
+                .is_some_and(|name| name.starts_with("demo"))
         }),
         "matching stateless client must receive only gateway built-ins: {matched}"
     );
@@ -1902,7 +1913,7 @@ async fn stateless_codemode_only_client_gets_compact_catalog_and_guidance() {
     )
     .await;
     assert!(
-        discover.to_string().contains("codemode.search"),
+        discover.to_string().contains("codemode__search"),
         "compact discovery guidance must direct the client to Code Mode: {discover}"
     );
 
@@ -1916,7 +1927,7 @@ async fn stateless_codemode_only_client_gets_compact_catalog_and_guidance() {
     assert!(
         unmatched_tools
             .iter()
-            .any(|tool| tool["name"] == "demo.echo"),
+            .any(|tool| tool["name"] == "demo__echo"),
         "non-matching stateless client must keep the stable full catalog: {unmatched}"
     );
 
@@ -2249,7 +2260,7 @@ async fn tools_list_freshness_is_never_stamped_on_a_publishing_catalog() {
         .await
         .expect("body");
     assert!(
-        after.contains("\"ttlMs\":45000") && after.contains("demo.echo"),
+        after.contains("\"ttlMs\":45000") && after.contains("demo__echo"),
         "the first list after the change commits is fresh and cacheable; got: {after}"
     );
 
@@ -2313,7 +2324,7 @@ async fn a_cached_tool_declaration_does_not_survive_revocation_at_call_time() {
         .await
         .expect("body");
     assert!(
-        listed.contains("demo.echo") && listed.contains("\"ttlMs\":45000"),
+        listed.contains("demo__echo") && listed.contains("\"ttlMs\":45000"),
         "the authorized declaration is listed with a freshness hint; got: {listed}"
     );
     stateless_post(

@@ -189,7 +189,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => representative_catalog(),
     };
     let server = GatewayServer::new(catalog);
-    let result = ListToolsResult::with_all_items(server.list_visible_tools(None).await);
+    // Measure the catalog exactly as `tools/list` presents it to clients.
+    let result = ListToolsResult::with_all_items(server.list_shown_tools(None).await);
     let capture = json!({"jsonrpc": "2.0", "id": 7, "result": result});
     serde_json::to_writer_pretty(std::io::stdout().lock(), &capture)?;
     println!();

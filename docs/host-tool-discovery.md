@@ -15,8 +15,8 @@ The portable path has four parts:
    description, schemas, title, annotations, and extension metadata.
 3. A capable host defers that server or catalog, searches it outside model
    context, and loads a bounded set of matching definitions for the model.
-4. The selected tool is invoked directly as `<server>.<tool>` through standard
-   `tools/call`. A generic gateway invocation wrapper is not part of this
+4. The selected tool is invoked directly, by the name `tools/list` shows or by
+   `<server>.<tool>`, through standard `tools/call`. A generic gateway invocation wrapper is not part of this
    contract.
 
 The host owns selection quality, the maximum number of definitions it loads,
@@ -95,7 +95,8 @@ tool by discovering or caching its declaration.
 `mcp-test-client host-contract` uses stateless MCP 2026 discovery and checks
 the two interoperability properties a deferred host depends on: the named
 ordinary tool appears in standard `tools/list`, then succeeds through a direct
-`tools/call`. It never sends host-specific metadata.
+`tools/call`. Name the tool by its dotted `<server>.<tool>` name; the probe
+finds it under the name `tools/list` shows and calls it by that name. It never sends host-specific metadata.
 
 Against the repository's modern smoke upstream:
 

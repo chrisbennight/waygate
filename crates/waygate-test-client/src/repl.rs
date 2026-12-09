@@ -58,13 +58,17 @@ async fn loop_body(ctx: &Context, client: &Client) -> Result<()> {
     }
 }
 
-/// Group tools by the source before the first dot of the fully-qualified
-/// `<server>.<tool>` name; a name without a dot forms its own group.
+/// Group tools by source: the part before the first dot of a dotted
+/// `<server>.<tool>` name, or before the first `__` of a shown name, which
+/// writes each dot as `__`. Any other name forms its own group.
 fn group_by_server(tools: &[Tool]) -> BTreeMap<&str, Vec<&Tool>> {
     let mut by_server: BTreeMap<&str, Vec<&Tool>> = BTreeMap::new();
     for tool in tools {
         let name = tool.name.as_ref();
-        let server = name.split_once('.').map_or(name, |(server, _)| server);
+        let server = name
+            .split_once('.')
+            .or_else(|| name.split_once("__"))
+            .map_or(name, |(server, _)| server);
         by_server.entry(server).or_default().push(tool);
     }
     by_server
@@ -176,11 +180,12 @@ mod tests {
     }
 
     #[test]
-    fn tools_group_by_the_source_before_the_first_dot() {
+    fn tools_group_by_their_source_whether_shown_or_dotted() {
         let tools = vec![
-            tool("example-messages.send"),
-            tool("codemode.search"),
-            tool("example-messages.read.thread"),
+            tool("example-messages__send"),
+            tool("codemode__search"),
+            tool("example-messages__read__thread"),
+            tool("example-messages.odd:name"),
             tool("bare"),
         ];
         let grouped = group_by_server(&tools);
@@ -196,7 +201,11 @@ mod tests {
         );
         assert_eq!(
             names("example-messages"),
-            ["example-messages.send", "example-messages.read.thread"]
+            [
+                "example-messages__send",
+                "example-messages__read__thread",
+                "example-messages.odd:name"
+            ]
         );
         assert_eq!(names("bare"), ["bare"]);
     }

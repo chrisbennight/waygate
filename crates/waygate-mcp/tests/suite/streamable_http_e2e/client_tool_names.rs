@@ -1,9 +1,9 @@
-//! Clients selected for underscore tool names see gateway built-ins with `_`
-//! in place of `.` and may call them by either form. Upstream tools keep
-//! their dotted names, and every other client is unchanged.
+//! Every client sees every tool, built-in and upstream, under its shown name
+//! and may call it by either that name or its dotted name. Tools that share a
+//! shown name keep their dotted names.
 use super::*;
 
-const SELECTED: &str = "underscore-client";
+const CODEMODE_ONLY: &str = "compact-client";
 
 /// A built-in namespace with one tool that lists and answers without
 /// authentication, so the test exercises only naming.
@@ -24,7 +24,7 @@ impl waygate_mcp::BuiltinTools for NamingBuiltin {
             self.describe(),
             vec![Tool::new(
                 format!("{}.{}", self.namespace, self.tool),
-                "naming stub tool",
+                "naming stub tool; see codemode.search",
                 schema,
             )],
         )
@@ -72,9 +72,27 @@ fn result_text(result: &Value) -> Option<&str> {
     result["result"]["content"][0]["text"].as_str()
 }
 
+fn naming_catalog() -> SharedCatalog {
+    Arc::new(DemoCatalog {
+        tool_names: Some(Arc::new(tokio::sync::RwLock::new(
+            ["echo", "buckets.list", "weird name/1", "x.y", "x_y"]
+                .map(str::to_owned)
+                .to_vec(),
+        ))),
+        ..DemoCatalog::default()
+    })
+}
+
+fn is_valid_shown_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
 #[tokio::test]
-async fn selected_clients_see_and_call_underscore_builtins_while_others_are_unchanged() {
-    let catalog: SharedCatalog = Arc::new(DemoCatalog::default());
+async fn every_client_sees_and_calls_tools_by_their_shown_names() {
+    let catalog = naming_catalog();
     let server = spawn_gateway_custom(
         StreamableHttpServerConfig::default().with_allowed_hosts(vec![ALLOWED_HOST.to_owned()]),
         move || {
@@ -87,24 +105,28 @@ async fn selected_clients_see_and_call_underscore_builtins_while_others_are_unch
                     namespace: "codemode0",
                     tool: "ping",
                 }))
-                .with_underscore_tool_name_clients(vec![SELECTED.to_owned()])
         },
     )
     .await;
     let url = format!("http://{}/mcp", server.addr);
     let http = reqwest::Client::new();
 
-    for (client, selected) in [(SELECTED, true), ("standard-client", false)] {
-        // Lists arrive sorted by the names the client receives: renaming
-        // moves `codemode0_ping` ahead of `codemode_search`.
-        let expected_names: Vec<String> = if selected {
-            ["codemode0_ping", "codemode_search", "demo.echo"]
-        } else {
-            ["codemode.search", "codemode0.ping", "demo.echo"]
-        }
-        .map(str::to_owned)
-        .to_vec();
+    // Lists arrive sorted by the names the client receives. `demo.x.y` and
+    // `demo.x_y` are shown as `demo__x__y` and `demo__x_y`; `weird name/1`
+    // has characters that would not read back, so it keeps its dotted name.
+    let expected_names: Vec<String> = [
+        "codemode0__ping",
+        "codemode__search",
+        "demo.weird name/1",
+        "demo__buckets__list",
+        "demo__echo",
+        "demo__x__y",
+        "demo__x_y",
+    ]
+    .map(str::to_owned)
+    .to_vec();
 
+    for client in ["antigravity-client", "standard-client"] {
         let legacy = connect_named_client(server.addr, client).await;
         let legacy_names: Vec<String> = legacy
             .list_tools(None)
@@ -115,17 +137,31 @@ async fn selected_clients_see_and_call_underscore_builtins_while_others_are_unch
             .map(|tool| tool.name.to_string())
             .collect();
         assert_eq!(legacy_names, expected_names, "{client} legacy list");
+        let listed = legacy.list_tools(None).await.unwrap().tools;
+        let ping = listed
+            .iter()
+            .find(|tool| tool.name == "codemode0__ping")
+            .unwrap();
+        // Built-in descriptions name other built-ins as the client registers
+        // them.
+        assert_eq!(
+            ping.description.as_deref(),
+            Some("naming stub tool; see codemode__search")
+        );
         let stateless = stateless_response_json(
             stateless_post(&http, &url, 1, "tools/list", json!({}), client).await,
         )
         .await;
-        assert_eq!(
-            listed_names(stateless["result"]["tools"].as_array().unwrap()),
-            expected_names,
-            "{client} stateless list"
-        );
+        let stateless_names = listed_names(stateless["result"]["tools"].as_array().unwrap());
+        assert_eq!(stateless_names, expected_names, "{client} stateless list");
+        for name in &stateless_names {
+            assert!(
+                is_valid_shown_name(name) || name == "demo.weird name/1",
+                "{name} is listed with a character some clients reject"
+            );
+        }
 
-        assert_eq!(
+        assert!(
             legacy
                 .peer_info()
                 .unwrap()
@@ -133,34 +169,39 @@ async fn selected_clients_see_and_call_underscore_builtins_while_others_are_unch
                 .as_deref()
                 .unwrap()
                 .contains(waygate_mcp::client_tool_names::GUIDANCE),
-            selected,
             "{client} legacy instructions"
         );
         let discovered = stateless_response_json(
             stateless_post(&http, &url, 2, "server/discover", json!({}), client).await,
         )
         .await;
-        assert_eq!(
+        assert!(
             discovered["result"]["instructions"]
                 .as_str()
                 .unwrap()
                 .contains(waygate_mcp::client_tool_names::GUIDANCE),
-            selected,
             "{client} stateless instructions"
         );
 
-        // Dotted names keep working for every client; the underscore form of
-        // a built-in works only for a selected client.
-        for (name, answer, accepted) in [
-            ("codemode.search", "builtin search", true),
-            ("codemode_search", "builtin search", selected),
-            ("demo.echo", "called demo.echo", true),
+        // Shown and dotted names reach the same tool; a tool without a shown
+        // name stays callable by its dotted name.
+        for (name, answer) in [
+            ("codemode.search", "builtin search"),
+            ("codemode__search", "builtin search"),
+            ("demo.echo", "called demo.echo"),
+            ("demo__echo", "called demo.echo"),
+            ("demo__buckets__list", "called demo.buckets.list"),
+            ("demo.weird name/1", "called demo.weird name/1"),
+            ("demo.x.y", "called demo.x.y"),
+            ("demo__x__y", "called demo.x.y"),
+            ("demo.x_y", "called demo.x_y"),
+            ("demo__x_y", "called demo.x_y"),
         ] {
             let called = legacy.call_tool(CallToolRequestParams::new(name)).await;
             let called_ok = called.as_ref().is_ok_and(|result| {
                 result.is_error != Some(true) && result.content[0].as_text().unwrap().text == answer
             });
-            assert_eq!(called_ok, accepted, "{client} legacy {name}: {called:?}");
+            assert!(called_ok, "{client} legacy {name}: {called:?}");
 
             let called = stateless_response_json(
                 stateless_post(
@@ -175,43 +216,76 @@ async fn selected_clients_see_and_call_underscore_builtins_while_others_are_unch
             )
             .await;
             assert_eq!(
-                result_text(&called) == Some(answer),
-                accepted,
+                result_text(&called),
+                Some(answer),
                 "{client} stateless {name}: {called}"
             );
         }
 
-        if selected {
-            // Upstream tools have no underscore form, and an unknown
-            // underscore name answers like an unknown dotted name, naming
-            // only what the client sent.
-            for name in ["demo_echo", "codemode_missing"] {
-                let missing = stateless_response_json(
-                    stateless_post(
-                        &http,
-                        &url,
-                        4,
-                        "tools/call",
-                        json!({"name": name, "arguments": {}}),
-                        client,
-                    )
-                    .await,
+        // A shown name reads back as its dotted name and gets that call's
+        // refusal, and a name that is no tool's shown name answers like an
+        // unknown dotted name. Every refusal names only what the client sent.
+        for name in ["demo__missing", "missing_tool", "nobody__ping", "demo___x"] {
+            let missing = stateless_response_json(
+                stateless_post(
+                    &http,
+                    &url,
+                    4,
+                    "tools/call",
+                    json!({"name": name, "arguments": {}}),
+                    client,
                 )
-                .await;
-                assert_eq!(
-                    missing["error"]["data"]["error"], "tool_unavailable",
-                    "{name}: {missing}"
-                );
-                assert_eq!(missing["error"]["data"]["tool"], name, "{missing}");
-            }
+                .await,
+            )
+            .await;
+            assert_eq!(
+                missing["error"]["data"]["error"], "tool_unavailable",
+                "{name}: {missing}"
+            );
+            assert_eq!(missing["error"]["data"]["tool"], name, "{missing}");
         }
+        // An unknown name in a built-in namespace gets that built-in's own
+        // answer for the dotted name, again naming only what was sent.
+        let dotted = stateless_response_json(
+            stateless_post(
+                &http,
+                &url,
+                5,
+                "tools/call",
+                json!({"name": "codemode.missing", "arguments": {}}),
+                client,
+            )
+            .await,
+        )
+        .await;
+        let shown = stateless_response_json(
+            stateless_post(
+                &http,
+                &url,
+                6,
+                "tools/call",
+                json!({"name": "codemode__missing", "arguments": {}}),
+                client,
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(shown["error"]["code"], dotted["error"]["code"], "{shown}");
+        assert_eq!(
+            shown["error"]["message"].as_str(),
+            dotted["error"]["message"]
+                .as_str()
+                .map(|message| message.replace("codemode.missing", "codemode__missing"))
+                .as_deref(),
+            "{shown}"
+        );
         let _ = legacy.cancel().await;
     }
     server.shutdown().await;
 }
 
 #[tokio::test]
-async fn instructions_name_builtins_as_selected_clients_register_them() {
+async fn instructions_name_builtins_as_clients_register_them() {
     let catalog: SharedCatalog = Arc::new(DemoCatalog::default());
     let server = spawn_gateway_custom(
         StreamableHttpServerConfig::default().with_allowed_hosts(vec![ALLOWED_HOST.to_owned()]),
@@ -221,15 +295,14 @@ async fn instructions_name_builtins_as_selected_clients_register_them() {
                     namespace: "codemode",
                     tool: "search",
                 }))
-                .with_codemode_only_tools_clients(vec![SELECTED.to_owned()])
-                .with_underscore_tool_name_clients(vec![SELECTED.to_owned()])
+                .with_codemode_only_tools_clients(vec![CODEMODE_ONLY.to_owned()])
         },
     )
     .await;
     let url = format!("http://{}/mcp", server.addr);
     let http = reqwest::Client::new();
 
-    let legacy = connect_named_client(server.addr, SELECTED).await;
+    let legacy = connect_named_client(server.addr, CODEMODE_ONLY).await;
     let legacy_instructions = legacy
         .peer_info()
         .unwrap()
@@ -237,7 +310,7 @@ async fn instructions_name_builtins_as_selected_clients_register_them() {
         .clone()
         .unwrap_or_default();
     let discovered = stateless_response_json(
-        stateless_post(&http, &url, 1, "server/discover", json!({}), SELECTED).await,
+        stateless_post(&http, &url, 1, "server/discover", json!({}), CODEMODE_ONLY).await,
     )
     .await;
     let stateless_instructions = discovered["result"]["instructions"]
@@ -245,9 +318,9 @@ async fn instructions_name_builtins_as_selected_clients_register_them() {
         .unwrap()
         .to_owned();
     for instructions in [legacy_instructions, stateless_instructions] {
-        // The Code Mode-only instructions name `codemode.search`; a selected
-        // client registers it as `codemode_search`.
-        assert!(instructions.contains("codemode_search"), "{instructions}");
+        // The Code Mode-only instructions name `codemode.search`; the client
+        // registers it as `codemode__search`.
+        assert!(instructions.contains("codemode__search"), "{instructions}");
         assert!(!instructions.contains("codemode.search"), "{instructions}");
         assert!(
             instructions.contains(waygate_mcp::client_tool_names::GUIDANCE),
@@ -262,7 +335,7 @@ async fn instructions_name_builtins_as_selected_clients_register_them() {
         .iter()
         .map(|tool| tool.name.to_string())
         .collect();
-    assert_eq!(listed, vec!["codemode_search".to_owned()]);
+    assert_eq!(listed, vec!["codemode__search".to_owned()]);
     let _ = legacy.cancel().await;
     server.shutdown().await;
 }

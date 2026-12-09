@@ -322,8 +322,12 @@ pub async fn preparse_gate(
                 // body name either way.
                 if !name.starts_with(BASE64_HEADER_MARKER) =>
             {
-                name.split_once('.')
-                    .map(|(s, t)| (s.to_owned(), t.to_owned(), principal))
+                // A shown name (each `.` written as `__`) is read back first,
+                // so it gets the same early decision as its dotted name.
+                waygate_mcp::client_tool_names::real_name(&name).and_then(|real| {
+                    real.split_once('.')
+                        .map(|(s, t)| (s.to_owned(), t.to_owned(), principal))
+                })
             }
             _ => None,
         }
@@ -754,6 +758,17 @@ mod tests {
         let events = h.audit.snapshot().await;
         assert_eq!(events.len(), 1, "one Denied audit row, pipeline-shaped");
         assert_eq!(events[0].action, "CallTool");
+    }
+
+    #[tokio::test]
+    async fn a_shown_name_gets_the_same_early_refusal_as_its_dotted_name() {
+        let h = harness(deny_verdict(), ready(base_facts("sig", "send")), None);
+        let resp = app(&h)
+            .oneshot(call_req("sig__send", true))
+            .await
+            .expect("dispatch");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        assert_eq!(h.inner_hits.load(Ordering::SeqCst), 0, "denied before rmcp");
     }
 
     #[tokio::test]

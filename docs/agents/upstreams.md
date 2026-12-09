@@ -688,8 +688,12 @@ This document covers:
 
 An upstream `name` cannot contain `.`. Downstream MCP calls use the public
 `<server>.<tool>` form and route by the first dot; tool names may contain dots,
-so reserving dots out of the server component is what makes every advertised
-identity round-trip to exactly one upstream tool.
+so reserving dots out of the server component is what makes every dotted
+identity round-trip to exactly one upstream tool. Clients are shown names
+with every `.` written as `__` only when they read back exactly, so an
+upstream whose name would not (for example one ending with `_`) keeps dotted
+tool names; see
+[clients that reject dots in tool names](../tools-list.md#clients-that-reject-dots-in-tool-names).
 
 `validate_manifest_invariants` refuses an upstream whose `name` collides with
 a namespace the gateway routes itself, so it can never be silently shadowed at

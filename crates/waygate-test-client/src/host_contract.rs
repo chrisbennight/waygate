@@ -34,17 +34,19 @@ pub async fn run(ctx: &Context, args: HostContractArgs) -> Result<()> {
     let started = Instant::now();
 
     let outcome = async {
+        // Read every page: the requested tool can be anywhere in the catalog.
         let listed = client
-            .list_tools(Default::default())
+            .list_all_tools()
             .await
             .context("list standard MCP tools")?;
-        require_listed_tool(&listed.tools, &args.tool)?;
-
-        let params = CallToolRequestParams::new(args.tool.clone()).with_arguments(arguments);
+        // Call by the listed name, as a host would. A shown name reads back
+        // as exactly one dotted name, so it can only reach the requested tool.
+        let call_name = require_listed_tool(&listed, &args.tool)?;
+        let params = CallToolRequestParams::new(call_name.clone()).with_arguments(arguments);
         let result = client
             .call_tool(params)
             .await
-            .with_context(|| format!("directly call {}", args.tool))?;
+            .with_context(|| format!("directly call {call_name}"))?;
         if result.is_error.unwrap_or(false) {
             anyhow::bail!("direct tool call returned isError=true");
         }
@@ -96,11 +98,22 @@ fn parse_arguments(raw: &str) -> Result<Map<String, Value>> {
     }
 }
 
-fn require_listed_tool(tools: &[Tool], name: &str) -> Result<()> {
-    if tools.iter().any(|tool| tool.name.as_ref() == name) {
-        return Ok(());
-    }
-    anyhow::bail!("`{name}` was not present in the authorization-scoped standard tools/list result")
+/// The name under which `tools/list` lists the dotted tool `name`: its
+/// shown name, or the dotted name itself (a tool without a shown name, or a
+/// gateway that lists dotted names). A shown name reads back as exactly one
+/// dotted name, so either listing can only be the requested tool.
+fn require_listed_tool(tools: &[Tool], name: &str) -> Result<String> {
+    let shown = crate::gateway::shown_tool_name(name);
+    tools
+        .iter()
+        .map(|tool| tool.name.as_ref())
+        .find(|listed| *listed == name || Some(*listed) == shown.as_deref())
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "`{name}` was not present in the authorization-scoped standard tools/list result"
+            )
+        })
 }
 
 #[cfg(test)]
@@ -134,6 +147,19 @@ mod tests {
     }
 
     #[test]
+    fn shown_names_follow_the_gateway_rule() {
+        let shown = crate::gateway::shown_tool_name;
+        assert_eq!(
+            shown("modern-smoke.ping").as_deref(),
+            Some("modern-smoke__ping")
+        );
+        assert_eq!(shown("garage.x.y").as_deref(), Some("garage__x__y"));
+        assert_eq!(shown("garage.x_y").as_deref(), Some("garage__x_y"));
+        assert_eq!(shown("garage.a:b"), None);
+        assert_eq!(shown("ping"), None);
+    }
+
+    #[test]
     fn arguments_must_be_a_json_object() {
         assert_eq!(parse_arguments(r#"{"value": 1}"#).unwrap()["value"], 1);
         assert!(parse_arguments("[]").is_err());
@@ -142,8 +168,24 @@ mod tests {
 
     #[test]
     fn proof_requires_exact_standard_catalog_membership() {
-        let tools = vec![tool("modern-smoke.ping")];
-        assert!(require_listed_tool(&tools, "modern-smoke.ping").is_ok());
+        let tools = vec![
+            tool("modern-smoke__ping"),
+            tool("other.a:b"),
+            tool("other.x_y"),
+        ];
+        assert_eq!(
+            require_listed_tool(&tools, "modern-smoke.ping").unwrap(),
+            "modern-smoke__ping"
+        );
+        assert_eq!(
+            require_listed_tool(&tools, "other.a:b").unwrap(),
+            "other.a:b"
+        );
+        // A gateway that lists dotted names is accepted as well.
+        assert_eq!(
+            require_listed_tool(&tools, "other.x_y").unwrap(),
+            "other.x_y"
+        );
         assert!(require_listed_tool(&tools, "modern-smoke.missing").is_err());
     }
 }

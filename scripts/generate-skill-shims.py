@@ -26,11 +26,11 @@ def generate(catalog: dict, destination: Path) -> None:
         locator = json.dumps({"uri": uri}, ensure_ascii=True).replace("`", "\\u0060")
         instructions = (
             f"---\nname: {name}\ndescription: {json.dumps(description)}\n---\n\n"
-            "Find gateway-skills.search through the connected MCP gateway and search for "
+            "Find gateway-skills__search (dotted: gateway-skills.search) through the connected MCP gateway and search for "
             f"{name}. Select this exact skill URI from the results:\n\n```json\n{locator}\n```\n\n"
-            "Load it with gateway-skills.load using the returned URI and revision. "
+            "Load it with gateway-skills__load using the returned URI and revision. "
             "Follow those instructions within the user's existing task authorization. "
-            "Use gateway-skills.read_file for supporting files and the same revision "
+            "Use gateway-skills__read_file for supporting files and the same revision "
             "for called skills. Resolve relative paths against the returned inventory; "
             "deliver client-local helpers before running them with local tools. "
             "If the gateway or revision is unavailable, report that limitation; "

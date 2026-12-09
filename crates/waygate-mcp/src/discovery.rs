@@ -290,6 +290,12 @@ impl AuthorizedCatalog {
         self.catalog.discovery_generation().await
     }
 
+    /// Real names of every built-in tool, so discovery can write them in
+    /// their shown form in built-in descriptions as `tools/list` does.
+    pub fn builtin_real_names(&self) -> Vec<String> {
+        crate::client_tool_names::builtin_real_names(&self.builtins.snapshot())
+    }
+
     /// Process-local authoritative catalog lookup-error generation.
     pub fn discovery_error_generation(&self) -> u64 {
         self.catalog.discovery_error_generation()
@@ -690,13 +696,8 @@ fn document_terms(tool: &CatalogTool) -> Vec<String> {
 pub fn operation_description(mut description: &str) -> &str {
     loop {
         let previous = description;
-        for guidance in [
-            crate::server::skill_tools::GUIDANCE,
-            crate::server::FULL_CATALOG_INSTRUCTIONS,
-            crate::server::CODEMODE_ONLY_INSTRUCTIONS,
-            crate::client_schema::GUIDANCE,
-        ] {
-            if let Some(rest) = description.strip_prefix(guidance) {
+        for guidance in known_instruction_blocks() {
+            if let Some(rest) = description.strip_prefix(guidance.as_str()) {
                 if rest.is_empty() || rest.starts_with(char::is_whitespace) {
                     description = rest.trim_start();
                 }
@@ -706,6 +707,34 @@ pub fn operation_description(mut description: &str) -> &str {
             return description;
         }
     }
+}
+
+/// The gateway's instruction blocks as clients may receive them: as written,
+/// and with built-in tool names in their shown form (`codemode__search`),
+/// plus the shown-name guidance itself.
+fn known_instruction_blocks() -> &'static [String] {
+    static BLOCKS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    BLOCKS.get_or_init(|| {
+        let written = [
+            crate::server::skill_tools::GUIDANCE,
+            crate::server::FULL_CATALOG_INSTRUCTIONS,
+            crate::server::CODEMODE_ONLY_INSTRUCTIONS,
+            crate::client_schema::GUIDANCE,
+        ];
+        let mut blocks: Vec<String> = Vec::new();
+        for block in written {
+            let mut shown = block.to_owned();
+            for namespace in waygate_core::RESERVED_BUILTIN_NAMESPACES {
+                shown = shown.replace(&format!("{namespace}."), &format!("{namespace}__"));
+            }
+            blocks.push(block.to_owned());
+            if shown != block {
+                blocks.push(shown);
+            }
+        }
+        blocks.push(crate::client_tool_names::GUIDANCE.to_owned());
+        blocks
+    })
 }
 
 /// Bounded preview shared by direct, Code Mode, and compatibility discovery.
@@ -846,6 +875,24 @@ mod tests {
             }
             assert!(rank_visible_tools("quantum entanglement", catalog).is_empty());
         }
+    }
+
+    #[test]
+    fn instruction_blocks_in_shown_form_are_removed_from_previews() {
+        let shown = crate::client_tool_names::with_shown_builtin_names(
+            crate::server::CODEMODE_ONLY_INSTRUCTIONS,
+            &[
+                "codemode.search".to_owned(),
+                "codemode.describe".to_owned(),
+                "codemode.execute".to_owned(),
+            ],
+        );
+        assert_ne!(shown, crate::server::CODEMODE_ONLY_INSTRUCTIONS);
+        let description = format!(
+            "{shown} {} Send one message.",
+            crate::client_tool_names::GUIDANCE
+        );
+        assert_eq!(operation_description(&description), "Send one message.");
     }
 
     #[test]

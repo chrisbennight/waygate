@@ -356,9 +356,12 @@ requests.
 How a client learns that file transfer exists differs by profile, and the
 fallback's discoverability never depends on the native surface:
 
-- **Fallback (portable)**: the presence of `gateway-files.prepare_upload` and
-  `gateway-files.prepare_download` in `tools/list` is the portable
-  declaration that governed file transfer exists. Any client that can list
+- **Fallback (portable)**: the presence of `gateway-files__prepare_upload` and
+  `gateway-files__prepare_download` (the
+  [shown names](tools-list.md#clients-that-reject-dots-in-tool-names) of
+  `gateway-files.prepare_upload` and `gateway-files.prepare_download`) in
+  `tools/list` is the portable declaration that governed file transfer
+  exists. Any client that can list
   tools can find it, on either protocol generation.
 - **Native (interim)**: the draft has not yet reconciled a server-side file
   capability with the stateless `server/discover` shape, so the gateway

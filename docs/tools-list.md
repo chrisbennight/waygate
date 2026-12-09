@@ -2,8 +2,9 @@
 
 ## One authorized catalog
 
-Every client receives the same kind of `tools/list`: direct `<server>.<tool>`
-declarations for every admitted tool the caller may discover, plus the gateway
+Every client receives the same kind of `tools/list`: direct declarations,
+under each tool's [shown name](#clients-that-reject-dots-in-tool-names), for
+every admitted tool the caller may discover, plus the gateway
 built-ins the caller holds the scope for, in canonical name order. The gateway
 preserves each upstream tool's publishable title, description, input schema,
 output schema, and annotations. Ordinary upstreams publish ordinary MCP `Tool`
@@ -71,43 +72,78 @@ next request.
 
 ## Clients that reject dots in tool names
 
-Tool names are `<server>.<tool>`. MCP allows dots in tool names, but some
-clients accept only names matching `^[a-zA-Z0-9_-]{1,64}$` and drop every tool
-whose name contains a dot. For those clients, set:
+Every tool's real name is `<server>.<tool>`. MCP allows dots in tool names,
+but some clients and model APIs accept only names matching
+`^[a-zA-Z0-9_-]{1,64}$` and drop every tool whose name contains a dot. Google
+Antigravity is one of them. So `tools/list` shows every tool, built-in and
+upstream, under its shown name: the real name with every `.` written as `__`.
+For example, `codemode.search` becomes `codemode__search` and
+`garage.buckets.list` becomes `garage__buckets__list`. This applies to every
+client and both protocol generations, and needs no setting.
 
-```sh
-GATEWAY_UNDERSCORE_TOOL_NAME_CLIENTS=antigravity-client
-GATEWAY_CODEMODE_ONLY_CLIENTS=antigravity-client
-```
+Clients that build their own tool names from these, such as Claude Code,
+change once: a tool Claude Code showed as `mcp__<key>__garage_buckets_list` is
+now `mcp__<key>__garage__buckets__list`, so saved permission rules that name
+gateway tools need updating; dotted calls keep working. Another gateway that
+uses this one as an upstream is different: it classifies and calls tools by
+the exact names this gateway lists, so after this gateway is upgraded its
+existing classifications no longer match and those tools are refused until
+its manifest classifications and policies are updated to the new names. The
+new names contain `__` (for example `garage__list`), so that gateway lists
+them as `<peer>.garage__list`, a dotted name that clients rejecting dots will
+drop.
 
-Use the client's actual MCP `clientInfo.name`. Names are comma-separated and
-matched exactly, ignoring ASCII case. The default is empty. A selected client's
-`tools/list` shows each gateway built-in tool with `_` in place of each `.`, so
-`codemode.search` becomes `codemode_search`. Its `tools/call` accepts either
-form. The gateway maps an underscore name back to the real dotted name before
-authorization, audit, tasks, or routing see the call, so those always record
-the real name. A call by a built-in's underscore name gets exactly the response
-its dotted name gets, including any refusal. An underscore name that matches no
-built-in gets the unavailable-tool error, naming only what the client sent. The
-connection instructions write built-in tool names in their underscore form.
+During a rolling upgrade, replicas still running an older release reject
+shown names, so a stateless client that lists tools on an upgraded replica and
+calls one by its shown name on an older replica gets an unavailable-tool error
+until every replica is upgraded. Dotted calls work on both. Upgrade all
+replicas together, or route a client's requests to one replica, if that gap
+matters.
 
-Only built-ins are renamed. Their namespaces are reserved and their tools are
-fixed in the gateway, so an underscore name always maps to the same tool. A
-test checks that every built-in has a distinct valid underscore name. Upstream
-server names are unrestricted apart from excluding `.`, so an underscore form
-of an upstream tool could not always be traced back to one server without
-depending on configuration or connection state. Upstream tools therefore keep
-their dotted names; selected clients reach them through Code Mode.
-`GATEWAY_CODEMODE_ONLY_CLIENTS` keeps those dotted names out of the client's
-list entirely, which is why the example sets both. Names inside Code Mode
-programs, and names returned by search and inspection tools, stay dotted.
+`tools/call` accepts either the shown name or the dotted name, with no end
+date for the dotted form. The gateway reads a shown name back as the real
+name, every `__` as `.`, before authorization, audit, tasks, or routing see
+the call, so Cedar policies (`Tool::"server.tool"`), API-key `allowed_tools`,
+and audit records keep using the real name and need no change. A call by a
+shown name gets the same decision the dotted name gets, including any
+refusal, and a refusal's `tool` field names only the name the client sent. On
+stateless MCP 2026 requests, the early check that can refuse a call at the
+HTTP level (status 403, or 429 with `Retry-After`) before the request is
+parsed reads a shown name back the same way, so both spellings get the same
+early refusal.
 
-This setting changes only names, never authorization. It applies to both
-protocol generations. Reconnect a legacy client after changing it.
+The mapping is exact in both directions and needs no catalog lookup, so a
+shown name always means the same single tool, whatever upstreams are
+configured, connected, or listing. To keep it exact, a tool is shown this way
+only when its real name reads back unchanged: it uses only letters, digits,
+`_`, `-` and `.`, contains no `__`, and has no `_` next to a `.`. Any other
+tool, such as `garage.a:b` or `garage._private`, is listed under its dotted
+name, which clients that reject dots will drop. The same applies when the
+server name itself would not read back, for example `reports_`, whose tools
+would begin `reports_.`; rename such an upstream if clients that reject dots
+need its tools.
 
-Some clients add their own prefix before checking the 64-character limit; for
-example, Google Antigravity checks `mcp_<config key>_<tool>`. Use a short
-configuration key for the gateway in such a client.
+The connection instructions and built-in tool descriptions write built-in tool
+names in their shown form.
+`gateway-discovery.search` and `gateway-discovery.inspect` report the same
+name `tools/list` shows, and `inspect` accepts either form. Names inside Code
+Mode programs, and the names `codemode.search` and `codemode.describe` use,
+stay dotted: they are argument values, which these clients do not restrict.
+
+The earlier `GATEWAY_UNDERSCORE_TOOL_NAME_CLIENTS` setting is retired. If it
+is still set, startup logs a warning that it has no effect; remove it. It
+showed built-ins with a single `_` (`codemode_search`); that spelling is no
+longer accepted, so update any client configuration that names a tool that
+way to the new shown name (`codemode__search`). A
+client with a hard limit on the number of tools may still want
+`GATEWAY_CODEMODE_ONLY_CLIENTS` (see
+[compact Code Mode-only clients](#compact-code-mode-only-clients)).
+
+The gateway does not shorten long names. Some clients add their own prefix
+before checking a 64-character limit; for example, Google Antigravity checks
+`mcp_<config key>_<tool>`, so with the key `mcp-gateway` a tool whose shown
+name is longer than 48 characters is still dropped. Use a short configuration
+key for the gateway in such a client.
 
 ## Observability
 
