@@ -3252,9 +3252,19 @@ fn name_refusal_as_sent(mut error: McpError, received: &str, real: &str) -> McpE
     {
         *tool = serde_json::Value::String(received.to_owned());
     }
-    if error.message.contains(real) {
-        error.message = error.message.replace(real, received).into();
+    // Only the phrases that name the called tool change, so diagnostics
+    // that quote schema values or other text keep their exact wording.
+    let mut message = error.message.to_string();
+    for (from, to) in [
+        (format!("tool `{real}`"), format!("tool `{received}`")),
+        (
+            format!("unknown tool: {real}"),
+            format!("unknown tool: {received}"),
+        ),
+    ] {
+        message = message.replace(&from, &to);
     }
+    error.message = message.into();
     error
 }
 
@@ -6320,20 +6330,31 @@ mod shown_name_refusal_tests {
     fn a_refusal_names_only_what_the_client_sent() {
         let refused = name_refusal_as_sent(
             tool_unavailable_error("garage.buckets.list", "trace"),
-            "garage__buckets_list",
+            "garage__buckets__list",
             "garage.buckets.list",
         );
         assert_eq!(
             refused.data.as_ref().unwrap()["tool"],
-            "garage__buckets_list"
+            "garage__buckets__list"
         );
         assert!(!refused.message.contains("garage.buckets.list"));
-        assert!(refused.message.contains("garage__buckets_list"));
+        assert!(refused.message.contains("garage__buckets__list"));
+
+        // Other text quoting the name, such as a schema diagnostic, keeps it.
+        let diagnostic = name_refusal_as_sent(
+            McpError::invalid_params("`mode` must equal \"garage.buckets.list\"", None),
+            "garage__buckets__list",
+            "garage.buckets.list",
+        );
+        assert_eq!(
+            diagnostic.message,
+            "`mode` must equal \"garage.buckets.list\""
+        );
 
         // An error about something else is left alone.
         let other = name_refusal_as_sent(
             McpError::invalid_params("bad arguments", Some(serde_json::json!({"tool": "x.y"}))),
-            "garage__buckets_list",
+            "garage__buckets__list",
             "garage.buckets.list",
         );
         assert_eq!(other.data.as_ref().unwrap()["tool"], "x.y");

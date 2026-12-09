@@ -127,8 +127,12 @@ following (mirrored, once each):
    as `__`, such as `<server>__<tool>`
    (see [clients that reject dots in tool names](../tools-list.md#clients-that-reject-dots-in-tool-names)).
    A peer upgraded from a release that showed dotted names
-   changes those names, so update these entries and any
-   policies that name them when the peer upgrades.
+   changes those names, and calls under the old names are
+   refused, so update these entries and any policies that name
+   them when the peer upgrades. Because a peer's names contain
+   `__`, this gateway lists them under dotted names
+   (`bob-llc-tools.crm__lookup_customer`), which clients that
+   reject dots drop.
 
    `tier_c_peer:` and `exchange:` are mutually exclusive
    (both write `Authorization: Bearer` — see "Invariants"

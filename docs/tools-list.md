@@ -84,10 +84,14 @@ client and both protocol generations, and needs no setting.
 Clients that build their own tool names from these, such as Claude Code,
 change once: a tool Claude Code showed as `mcp__<key>__garage_buckets_list` is
 now `mcp__<key>__garage__buckets__list`, so saved permission rules that name
-gateway tools need updating. Another gateway that uses this one as an
-upstream classifies tools by exact name; after this gateway is upgraded,
-update that gateway's manifest classifications and any policies to the new
-names. Dotted calls keep working for both.
+gateway tools need updating; dotted calls keep working. Another gateway that
+uses this one as an upstream is different: it classifies and calls tools by
+the exact names this gateway lists, so after this gateway is upgraded its
+existing classifications no longer match and those tools are refused until
+its manifest classifications and policies are updated to the new names. The
+new names contain `__` (for example `garage__list`), so that gateway lists
+them as `<peer>.garage__list`, a dotted name that clients rejecting dots will
+drop.
 
 `tools/call` accepts either the shown name or the dotted name, with no end
 date for the dotted form. The gateway reads a shown name back as the real

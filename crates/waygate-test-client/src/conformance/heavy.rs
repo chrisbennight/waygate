@@ -45,8 +45,13 @@ pub async fn run(ctx: &Context, report: &mut Report) {
     };
     // Gateway tools are listed under names without dots; a listed name
     // with an unknown suffix still belongs to the listed tool's server.
-    match listed.tools.first().map(|tool| tool.name.to_string()) {
-        Some(name) => prefix_routing_check(&client, &name, report).await,
+    let names: Vec<String> = listed
+        .tools
+        .iter()
+        .map(|tool| tool.name.to_string())
+        .collect();
+    match names.first() {
+        Some(name) => prefix_routing_check(&client, name, &names, report).await,
         None => report.skip("heavy.prefix_routing", "tools/list returned no tools"),
     }
 
@@ -55,17 +60,27 @@ pub async fn run(ctx: &Context, report: &mut Report) {
     refresh_round_trip_check(ctx, &auth, report).await;
 }
 
-async fn prefix_routing_check(client: &Client, listed: &str, report: &mut Report) {
+async fn prefix_routing_check(
+    client: &Client,
+    listed: &str,
+    names: &[String],
+    report: &mut Report,
+) {
     let label = "heavy.prefix_routing";
     let start = Instant::now();
     // An unknown tool on a listed tool's server should be routed to that
     // server but return a tool-not-found response — not a gateway-level
     // 500. Shown names are `<server>__<tool>`; dotted ones `<server>.<tool>`.
-    let tool = match (listed.split_once('.'), listed.split_once("__")) {
-        (Some((server, _)), _) => format!("{server}.__nope__"),
-        (None, Some((server, _))) => format!("{server}__zz_nope"),
-        (None, None) => format!("{listed}__zz_nope"),
+    // The probe name must never be a listed tool, or the probe would run it.
+    let (server, separator) = match (listed.split_once('.'), listed.split_once("__")) {
+        (Some((server, _)), _) => (server, "."),
+        (None, Some((server, _))) => (server, "__"),
+        (None, None) => (listed, "__"),
     };
+    let mut tool = format!("{server}{separator}waygate-probe-unknown");
+    while names.contains(&tool) {
+        tool.push_str("-x");
+    }
     let params = CallToolRequestParams::new(tool);
     match client.call_tool(params).await {
         Ok(r) if r.is_error.unwrap_or(false) => report.pass(label, start.elapsed()),

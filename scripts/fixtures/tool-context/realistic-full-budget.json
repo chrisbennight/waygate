@@ -3,8 +3,8 @@
   "reportFormatVersion": 3,
   "expectedToolCount": 78,
   "maximums": {
-    "toolsJsonBytes": 53622,
-    "fieldValueBytes.names": 2049,
+    "toolsJsonBytes": 53700,
+    "fieldValueBytes.names": 2127,
     "fieldValueBytes.titles": 1193,
     "fieldValueBytes.descriptions": 5968,
     "fieldValueBytes.inputSchemas": 25749,
@@ -14,6 +14,6 @@
     "repeatedStringBytes": 3336,
     "repeatedDescriptionLeadingBlockBytes": 583,
     "repeatedOutputSchemaBytes": 972,
-    "largestDeclarationBytes": 2432
+    "largestDeclarationBytes": 2433
   }
 }

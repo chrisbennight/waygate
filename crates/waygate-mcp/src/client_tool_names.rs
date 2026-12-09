@@ -14,9 +14,9 @@
 //! name always means one real name, whatever upstreams are configured,
 //! connected or listing. A name is shown this way only when it reads back
 //! unchanged: it uses only letters, digits, `_`, `-` and `.`, contains no
-//! `__`, has no `_` next to a `.`, and does not begin or end with `.`. Any
-//! other tool, including every tool of a server whose own name breaks the
-//! rule, is listed under its dotted name. Reading back turns the first `__`
+//! `__`, has no `_` next to a `.`, and has a source and a tool on either
+//! side of its first `.`. Any other tool, including every tool of a server
+//! whose own name breaks the rule, is listed under its dotted name. Reading back turns the first `__`
 //! into the first `.`, which is where dispatch splits the source from the
 //! tool.
 
@@ -39,10 +39,10 @@ pub fn is_real_name(name: &str) -> bool {
 /// the tool is listed under its dotted name.
 pub fn shown_name(real: &str) -> Option<String> {
     let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.');
-    let reversible = is_real_name(real)
+    let reversible = real
+        .split_once('.')
+        .is_some_and(|(source, tool)| !source.is_empty() && !tool.is_empty())
         && real.chars().all(allowed)
-        && !real.starts_with('.')
-        && !real.ends_with('.')
         && !real.contains("__")
         && !real.contains("_.")
         && !real.contains("._");
@@ -148,6 +148,7 @@ mod tests {
             "docs_archive.delete",
             "garage.a..b",
             "garage.trailing_",
+            "garage.status.",
             "a-b.c-d",
         ] {
             let shown = shown_name(real).unwrap_or_else(|| panic!("{real} has a shown name"));

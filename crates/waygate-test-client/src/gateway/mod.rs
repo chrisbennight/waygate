@@ -9,10 +9,10 @@ pub mod rpc;
 /// under its dotted name.
 pub fn shown_tool_name(name: &str) -> Option<String> {
     let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.');
-    let reversible = name.contains('.')
+    let reversible = name
+        .split_once('.')
+        .is_some_and(|(server, tool)| !server.is_empty() && !tool.is_empty())
         && name.chars().all(allowed)
-        && !name.starts_with('.')
-        && !name.ends_with('.')
         && !name.contains("__")
         && !name.contains("_.")
         && !name.contains("._");
