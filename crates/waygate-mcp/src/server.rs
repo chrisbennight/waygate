@@ -3261,6 +3261,11 @@ fn name_refusal_as_sent(mut error: McpError, received: &str, real: &str) -> McpE
             format!("unknown tool: {real}"),
             format!("unknown tool: {received}"),
         ),
+        (
+            format!("forbidden: {real} "),
+            format!("forbidden: {received} "),
+        ),
+        (format!("on `{real}`"), format!("on `{received}`")),
     ] {
         message = message.replace(&from, &to);
     }
@@ -6339,6 +6344,24 @@ mod shown_name_refusal_tests {
         );
         assert!(!refused.message.contains("garage.buckets.list"));
         assert!(refused.message.contains("garage__buckets__list"));
+
+        for (message, expected) in [
+            (
+                "forbidden: garage.buckets.list — policy",
+                "forbidden: garage__buckets__list — policy",
+            ),
+            (
+                "input schema violation on `garage.buckets.list`: bad",
+                "input schema violation on `garage__buckets__list`: bad",
+            ),
+        ] {
+            let refused = name_refusal_as_sent(
+                McpError::invalid_params(message.to_owned(), None),
+                "garage__buckets__list",
+                "garage.buckets.list",
+            );
+            assert_eq!(refused.message, expected);
+        }
 
         // Other text quoting the name, such as a schema diagnostic, keeps it.
         let diagnostic = name_refusal_as_sent(

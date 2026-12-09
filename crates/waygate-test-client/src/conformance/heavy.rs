@@ -72,13 +72,16 @@ async fn prefix_routing_check(
     // server but return a tool-not-found response — not a gateway-level
     // 500. Shown names are `<server>__<tool>`; dotted ones `<server>.<tool>`.
     // The probe name must never be a listed tool, or the probe would run it.
-    let (server, separator) = match (listed.split_once('.'), listed.split_once("__")) {
-        (Some((server, _)), _) => (server, "."),
-        (None, Some((server, _))) => (server, "__"),
-        (None, None) => (listed, "__"),
-    };
-    let mut tool = format!("{server}{separator}waygate-probe-unknown");
-    while names.contains(&tool) {
+    // A shown name stands for the dotted name with each `__` as `.`, so the
+    // probe is chosen in dotted form and compared with every listed name in
+    // that form.
+    let server = listed
+        .split_once('.')
+        .or_else(|| listed.split_once("__"))
+        .map_or(listed, |(server, _)| server);
+    let listed_dotted: Vec<String> = names.iter().map(|name| name.replace("__", ".")).collect();
+    let mut tool = format!("{server}.waygate-probe-unknown");
+    while names.contains(&tool) || listed_dotted.contains(&tool) {
         tool.push_str("-x");
     }
     let params = CallToolRequestParams::new(tool);

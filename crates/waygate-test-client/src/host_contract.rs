@@ -98,13 +98,15 @@ fn parse_arguments(raw: &str) -> Result<Map<String, Value>> {
 }
 
 /// The name under which `tools/list` lists the dotted tool `name`: its
-/// shown name when it has one, otherwise the dotted name itself.
+/// shown name, or the dotted name itself (a tool without a shown name, or a
+/// gateway that lists dotted names). A shown name reads back as exactly one
+/// dotted name, so either listing can only be the requested tool.
 fn require_listed_tool(tools: &[Tool], name: &str) -> Result<String> {
-    let expected = crate::gateway::shown_tool_name(name).unwrap_or_else(|| name.to_owned());
+    let shown = crate::gateway::shown_tool_name(name);
     tools
         .iter()
         .map(|tool| tool.name.as_ref())
-        .find(|listed| *listed == expected)
+        .find(|listed| *listed == name || Some(*listed) == shown.as_deref())
         .map(str::to_owned)
         .ok_or_else(|| {
             anyhow::anyhow!(
@@ -178,8 +180,11 @@ mod tests {
             require_listed_tool(&tools, "other.a:b").unwrap(),
             "other.a:b"
         );
-        // A tool with a shown name must be listed under it.
-        assert!(require_listed_tool(&tools, "other.x_y").is_err());
+        // A gateway that lists dotted names is accepted as well.
+        assert_eq!(
+            require_listed_tool(&tools, "other.x_y").unwrap(),
+            "other.x_y"
+        );
         assert!(require_listed_tool(&tools, "modern-smoke.missing").is_err());
     }
 }
