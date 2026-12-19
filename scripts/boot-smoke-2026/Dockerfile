@@ -2,7 +2,7 @@
 # one's job is to speak the stateless generation, so it must track an SDK
 # release that does. If the pin ever slips back below 2026-07-28 the gate
 # fails loudly rather than quietly proving nothing.
-FROM python:3.14-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6
+FROM python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 
 # uv, digest-pinned like every other external image here. The fixture's whole
 # dependency closure is resolved from the checked-in uv.lock, not from
